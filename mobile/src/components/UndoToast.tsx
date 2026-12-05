@@ -79,7 +79,8 @@ export default function UndoToast({
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    slideOut(onUndo);
+    onUndo();
+    slideOut(() => {});
   };
 
   if (!visible) return null;

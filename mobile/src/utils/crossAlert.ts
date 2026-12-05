@@ -1,6 +1,8 @@
 import { Alert, ActionSheetIOS, Platform } from 'react-native';
 import { webAlert, webConfirm, webActionSheet } from './webAlert';
 import { getDialogColorScheme } from '../theme/dialogTheme';
+import { onSessionChange } from '../services/session';
+import { subscribeHistoryPrivacy } from '../services/historyPrivacy';
 
 function nativeAlert(title: string, message?: string, buttons?: Parameters<typeof Alert.alert>[2]) {
   const userInterfaceStyle = getDialogColorScheme();
@@ -55,6 +57,26 @@ interface ActionSheetOption {
   destructive?: boolean;
 }
 
+type NativeSheet = { title: string; options: ActionSheetOption[]; onSelect: (index: number) => void; cancelText: string };
+let nativeSheet: NativeSheet | null = null;
+const sheetListeners = new Set<() => void>();
+export const getNativeActionSheet = () => nativeSheet;
+export function subscribeNativeActionSheet(listener: () => void) {
+  sheetListeners.add(listener);
+  return () => { sheetListeners.delete(listener); };
+}
+export function dismissNativeActionSheet() {
+  nativeSheet = null;
+  sheetListeners.forEach(listener => listener());
+}
+export function selectNativeActionSheet(sheet: NativeSheet, index: number) {
+  if (sheet !== nativeSheet) return;
+  dismissNativeActionSheet();
+  if (index >= 0 && index < sheet.options.length) sheet.onSelect(index);
+}
+onSessionChange(dismissNativeActionSheet);
+subscribeHistoryPrivacy(dismissNativeActionSheet);
+
 /**
  * 跨平台操作菜单
  * iOS 使用 ActionSheetIOS，Android 使用 Alert.alert，Web 使用 iOS 风格底部菜单
@@ -84,17 +106,7 @@ export function xActionSheet(
     );
   } else {
     // Android
-    nativeAlert(
-      title,
-      '',
-      [
-        ...options.map((o, i) => ({
-          text: o.text,
-          style: (o.destructive ? 'destructive' : 'default') as 'destructive' | 'default',
-          onPress: () => onSelect(i),
-        })),
-        { text: cancelText, style: 'cancel' as const },
-      ],
-    );
+    nativeSheet = { title, options, onSelect, cancelText };
+    sheetListeners.forEach(listener => listener());
   }
 }

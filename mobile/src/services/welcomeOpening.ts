@@ -24,5 +24,7 @@ export function getWelcomeOpening(session: Session): Opening {
 }
 
 export function dismissWelcomeOpening(session: Session): void {
-  if (isCurrentSession(session) && opening?.generation === session.generation) opening.dismissed = true;
+  if (!isCurrentSession(session)) return;
+  if (opening?.generation === session.generation) opening.dismissed = true;
+  else opening = { generation: session.generation, quote: Promise.resolve(null), dismissed: true };
 }

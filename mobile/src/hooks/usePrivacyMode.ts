@@ -159,7 +159,7 @@ function useOwnedPrivacyMode(options: UsePrivacyModeOptions, active: boolean, pu
       setShowCountdown(c !== 'false');
       setAllowComposeWhenLocked(ac !== 'false');
       if (!enabledRef.current) {
-        applyLock(false);
+        if (firstLoad) applyLock(false);
         setPrivacySeconds(null);
       } else if (firstLoad) {
         if (initialAuthentication.current) {

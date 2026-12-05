@@ -13,6 +13,7 @@ import type { BBTalk } from '../types';
 import { logError } from '../utils/errorHandler';
 import { xAlert, xConfirm } from '../utils/crossAlert';
 import { createPrivacyOperation } from './privacyOperation';
+import { buildImageSource } from '../utils/imageSource';
 type PrivacyOperation = ReturnType<typeof createPrivacyOperation>;
 
 /**
@@ -37,9 +38,12 @@ export async function downloadImages(urls: string[], operation?: PrivacyOperatio
   for (const url of urls) {
     if (operation && !operation.isCurrent()) break;
     try {
-      const filename = url.split('/').pop() || `share_${Date.now()}.jpg`;
-      const localUri = `${FileSystem.cacheDirectory}share_${filename}`;
-      const result = await FileSystem.downloadAsync(url, localUri);
+      const filename = (url.split('?')[0].split('/').pop() || 'image.jpg').replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100);
+      const localUri = `${FileSystem.cacheDirectory}share_${Date.now()}_${Math.random().toString(36).slice(2)}_${filename}`;
+      const source = buildImageSource(url);
+      const result = typeof source !== 'string' && source.headers
+        ? await FileSystem.downloadAsync(url, localUri, { headers: source.headers })
+        : await FileSystem.downloadAsync(url, localUri);
       if (operation && !operation.isCurrent()) {
         try { await FileSystem.deleteAsync(result.uri || localUri, { idempotent: true }); } catch {}
         break;

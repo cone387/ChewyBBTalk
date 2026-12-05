@@ -159,15 +159,39 @@ describe('bbtalkSlice thunks', () => {
     expect(state().currentPage).toBe(2);
     expect(state().hasMore).toBe(false);
   });
-  it('stops paging after a load-more failure', async () => {
+  it('retains the next page and permits explicit retry after a load-more failure', async () => {
     api.getBBTalks.mockReturnValueOnce(listResult([makeTalk('a', '1')], true));
     api.getBBTalks.mockRejectedValueOnce(new Error('断网'));
     const { store, state } = makeStore();
     await store.dispatch(loadBBTalks({}));
     await store.dispatch(loadMoreBBTalks({}));
-    expect(state().error).toBe('断网');
-    expect(state().hasMore).toBe(false);
+    expect(state().error).toBeNull();
+    expect(state().loadMoreError).toBe('断网');
+    expect(state().hasMore).toBe(true);
+    expect(state().currentPage).toBe(1);
     expect(state().isLoading).toBe(false);
+    api.getBBTalks.mockReturnValueOnce(listResult([makeTalk('b', '2')], false));
+    await store.dispatch(loadMoreBBTalks({}));
+    expect(api.getBBTalks).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }), expect.anything());
+    expect(state().bbtalks.map((item: BBTalk) => item.id)).toEqual(['a', 'b']);
+    expect(state().loadMoreError).toBeNull();
+    expect(state().hasMore).toBe(false);
+  });
+  it('clears incompatible results on filter changes and never refills them with the global cache after failure', async () => {
+    const { store, state } = makeStore();
+    api.getBBTalks.mockReturnValueOnce(listResult([makeTalk('old', 'unfiltered')], true, 12));
+    await store.dispatch(loadBBTalks({}));
+    api.getBBTalks.mockRejectedValueOnce(new Error('filter unavailable'));
+    await store.dispatch(loadBBTalks({ tags: ['new-filter'] }));
+    store.dispatch(setBBTalksFromCache([makeTalk('cached', 'not filtered')]));
+    expect(state().bbtalks).toEqual([]);
+    expect(state().isFiltered).toBe(true);
+    expect(state().hasLoadedFromNetwork).toBe(false);
+    expect(state().error).toBe('filter unavailable');
+    api.getBBTalks.mockReturnValueOnce(listResult([makeTalk('new', 'filtered')], false, 1));
+    await store.dispatch(loadBBTalks({ tags: ['new-filter'] }));
+    expect(state().bbtalks.map((item: BBTalk) => item.id)).toEqual(['new']);
+    expect(state().error).toBeNull();
   });
   it('ignores a stale load-more rejection after a newer load finished', async () => {
     api.getBBTalks.mockReturnValueOnce(listResult([makeTalk('a', '1')], true, 1));
@@ -242,7 +266,7 @@ describe('bbtalkSlice thunks', () => {
     await store.dispatch(loadBBTalks({}));
     await store.dispatch(loadMoreBBTalks({}));
     const state = (store.getState() as any).bbtalk;
-    expect(state.error).toBe('加载更多失败');
+    expect(state.loadMoreError).toBe('加载更多失败');
   });
   it('keeps the list unchanged when an update returns an unknown record', async () => {
     api.getBBTalks.mockReturnValueOnce(listResult([makeTalk('a', '1')]));

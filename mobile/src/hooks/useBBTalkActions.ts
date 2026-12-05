@@ -1,6 +1,6 @@
 import { confirmPublicVisibility } from '../utils/confirmPublicVisibility';
-import { getSession, isCurrentSession } from '../services/session';
-import { useCallback, useRef, useState } from 'react';
+import { getSession, isCurrentSession, onSessionChange } from '../services/session';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import type { BBTalk, Attachment } from '../types';
@@ -24,7 +24,19 @@ export function useBBTalkActions({ showError, onNavigateCompose }: UseBBTalkActi
   const { bbtalks } = useAppSelector(s => s.bbtalk);
   const [pendingDelete, setPendingDelete] = useState<{ bbtalk: BBTalk; index: number } | null>(null);
   const [isSharing, setIsSharing] = useState(false);
-  const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const deletions = useRef(new Map<string, { bbtalk: BBTalk; index: number; timer: ReturnType<typeof setTimeout> }>());
+  const undoTarget = useRef<string | null>(null);
+  useEffect(() => {
+    const cancel = () => {
+      for (const entry of deletions.current.values()) {
+        clearTimeout(entry.timer);
+        if (isCurrentSession(session)) dispatch(undoDelete({ bbtalk: entry.bbtalk, index: entry.index }));
+      }
+      deletions.current.clear(); undoTarget.current = null;
+    };
+    const stop = onSessionChange(cancel);
+    return () => { stop(); cancel(); };
+  }, [dispatch, session]);
 
   const shareBBTalk = useCallback(async (item: BBTalk) => {
     if (isSharing || !createPrivacyOperation().isCurrent()) return;
@@ -42,24 +54,34 @@ export function useBBTalkActions({ showError, onNavigateCompose }: UseBBTalkActi
     const privacy = createPrivacyOperation();
     if (!isCurrentSession(session) || !privacy.isCurrent()) return;
     const index = bbtalks.findIndex(b => b.id === item.id);
-    if (index === -1) return;
+    if (index === -1 || deletions.current.has(item.id)) return;
+    undoTarget.current = item.id;
     setPendingDelete({ bbtalk: item, index });
     dispatch(optimisticDelete(item.id));
-    deleteTimerRef.current = setTimeout(async () => {
+    const timer = setTimeout(async () => {
+      deletions.current.delete(item.id);
+      if (undoTarget.current === item.id) { undoTarget.current = null; setPendingDelete(null); }
       if (!isCurrentSession(session)) return;
       try { await bbtalkApi.deleteBBTalk(item.id); }
       catch { if (!isCurrentSession(session)) return; dispatch(undoDelete({ bbtalk: item, index })); if (privacy.isCurrent()) showError('删除失败', '记录未删除，请稍后重试'); }
-      setPendingDelete(current => current?.bbtalk.id === item.id ? null : current);
     }, 3000);
+    deletions.current.set(item.id, { bbtalk: item, index, timer });
   }, [bbtalks, dispatch, showError]);
 
   const handleUndo = useCallback(() => {
     if (!isCurrentSession(session)) return;
-    if (deleteTimerRef.current) { clearTimeout(deleteTimerRef.current); deleteTimerRef.current = null; }
-    if (pendingDelete) { dispatch(undoDelete(pendingDelete)); setPendingDelete(null); }
-  }, [pendingDelete, dispatch]);
+    const entry = undoTarget.current ? deletions.current.get(undoTarget.current) : undefined;
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    deletions.current.delete(entry.bbtalk.id);
+    undoTarget.current = null;
+    dispatch(undoDelete({ bbtalk: entry.bbtalk, index: entry.index }));
+    setPendingDelete(null);
+  }, [dispatch]);
 
-  const handleDismiss = useCallback(() => { setPendingDelete(null); }, []);
+  const handleDismiss = useCallback(() => {
+    if (undoTarget.current === pendingDelete?.bbtalk.id) setPendingDelete(null);
+  }, [pendingDelete]);
 
   const toggleVisibility = useCallback((item: BBTalk) => {
     const operation = createPrivacyOperation();

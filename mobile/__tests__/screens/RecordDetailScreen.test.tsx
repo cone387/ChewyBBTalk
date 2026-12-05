@@ -29,12 +29,14 @@ jest.mock('../../src/components/AudioPlayerButton', () => ({ __esModule: true, d
 jest.mock('../../src/components/VideoPlayerButton', () => ({ __esModule: true, default: 'VideoPlayerButton' }));
 jest.mock('../../src/components/ImageViewer', () => ({ __esModule: true, default: 'ImageViewer' }));
 jest.mock('../../src/components/GlassSurface', () => ({ __esModule: true, default: 'GlassSurface' }));
+jest.mock('../../src/services/openAttachment', () => ({ openAttachment: jest.fn(async () => undefined) }));
+jest.mock('../../src/services/privacyOperation', () => ({ createPrivacyOperation: () => ({ isCurrent: () => true }) }));
 
 import React from 'react';
 import RecordDetailScreen from '../../src/screens/RecordDetailScreen';
 
 const { create, act } = require('react-test-renderer');
-const { Linking } = require('react-native');
+const { openAttachment } = require('../../src/services/openAttachment');
 const { xAlert } = require('../../src/utils/crossAlert');
 const { recordHistoryActivity } = require('../../src/services/historyPrivacy');
 const { historyIsLocked } = require('../../src/services/historyPrivacy');
@@ -137,15 +139,14 @@ describe('RecordDetailScreen content', () => {
     expect(video.props.attachment.uid).toBe('a3');
   });
 
-  it('opens generic attachments externally and alerts on failure', async () => {
+  it('uses the protected attachment opener and reports failures', async () => {
     await mount();
-    const file = tree.root.findAllByType('TouchableOpacity')
-      .find((n: any) => n.findAllByType('Text').some((t: any) => childText(t.props.children) === '报告.pdf'))!;
+    const file = tappable('打开附件 报告.pdf')!;
     await act(async () => { void file.props.onPress(); });
-    expect(Linking.openURL).toHaveBeenCalledWith('https://img.example/4.pdf');
-    (Linking.openURL as jest.Mock).mockRejectedValueOnce(new Error('nope'));
+    expect(openAttachment).toHaveBeenCalledWith(ITEM.attachments[3]);
+    (openAttachment as jest.Mock).mockRejectedValueOnce(new Error('nope'));
     await act(async () => { void file.props.onPress(); });
-    expect(xAlert).toHaveBeenCalledWith('无法打开附件', '请稍后重试');
+    expect(xAlert).toHaveBeenCalledWith('无法打开附件', 'nope');
   });
 
   it('falls back through the filename chain for generic attachments', async () => {

@@ -1,10 +1,10 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import { getSession, isCurrentSession, onSessionChange, type Session } from '../services/session';
 import { dismissWelcomeOpening, getWelcomeOpening, welcomeOpeningDismissed } from '../services/welcomeOpening';
 import { welcomeApi, type WelcomeQuote } from '../services/api/welcomeApi';
 import { createPrivacyOperation } from '../services/privacyOperation';
-import { historyIsLocked, historyPrivacyIsReady, subscribeHistoryPrivacy, recordHistoryActivity } from '../services/historyPrivacy';
+import { historyIsLocked, historyPrivacyIsReady, subscribeHistoryPrivacy, recordHistoryActivity, onHistoryActivity } from '../services/historyPrivacy';
 import { useTheme } from '../theme/ThemeContext';
 import WelcomeCard from './WelcomeCard';
 
@@ -18,35 +18,42 @@ function Opening({ session, children, onSettings }: Props & { session: Session }
   const [done, setDone] = useState(() => welcomeOpeningDismissed(session));
   const locked = useSyncExternalStore(subscribeHistoryPrivacy, historyIsLocked, historyIsLocked);
   const ready = useSyncExternalStore(subscribeHistoryPrivacy, historyPrivacyIsReady, historyPrivacyIsReady);
-  const opened = useRef(false);
-  const showing = ready && !locked && !done;
-  if (showing) opened.current = true;
-  const enter = () => { dismissWelcomeOpening(session); setDone(true); };
+  const [quote, setQuote] = useState<WelcomeQuote | null>(null);
+  const showing = ready && !locked && !done && !!quote;
+  const enter = useCallback(() => { dismissWelcomeOpening(session); setDone(true); }, [session]);
+  useEffect(() => {
+    if (!ready || locked || done || quote) return;
+    return onHistoryActivity(enter);
+  }, [ready, locked, done, quote, enter]);
+  useEffect(() => {
+    if (!ready || locked || done) return;
+    let active = true;
+    getWelcomeOpening(session).quote.then(value => {
+      if (active && isCurrentSession(session) && !welcomeOpeningDismissed(session)) {
+        if (value) setQuote(value);
+        else { dismissWelcomeOpening(session); setDone(true); }
+      }
+    });
+    return () => { active = false; };
+  }, [ready, locked, done, session]);
   // Keep Home mounted: its lock screen owns unlock and locked quick-compose.
   return <View style={{ flex: 1 }} onTouchStart={recordHistoryActivity}>
-    <View style={{ flex: 1, display: showing ? 'none' : 'flex' }} accessibilityElementsHidden={showing} importantForAccessibility={showing ? 'no-hide-descendants' : 'auto'}>{children}</View>
-    {opened.current && !done && <View style={{ flex: 1, display: showing ? 'flex' : 'none' }} accessibilityElementsHidden={!showing} importantForAccessibility={showing ? 'auto' : 'no-hide-descendants'}>
-      <OpeningContent session={session} onEnter={enter} onSettings={() => { enter(); onSettings(); }} />
+    <View style={{ flex: 1, display: showing ? 'none' : 'flex' }} onTouchStart={enter} accessibilityElementsHidden={showing} importantForAccessibility={showing ? 'no-hide-descendants' : 'auto'}>{children}</View>
+    {quote && !done && <View style={{ flex: 1, display: showing ? 'flex' : 'none' }} accessibilityElementsHidden={!showing} importantForAccessibility={showing ? 'auto' : 'no-hide-descendants'}>
+      <OpeningContent session={session} initialQuote={quote} onEnter={enter} onSettings={() => { enter(); onSettings(); }} />
     </View>}
   </View>;
 }
 
-function OpeningContent({ session, onEnter, onSettings }: { session: Session; onEnter: () => void; onSettings: () => void }) {
-  const [quote, setQuote] = useState<WelcomeQuote | null>(null);
+function OpeningContent({ session, initialQuote, onEnter, onSettings }: { session: Session; initialQuote: WelcomeQuote; onEnter: () => void; onSettings: () => void }) {
+  const [quote, setQuote] = useState<WelcomeQuote | null>(initialQuote);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const alive = useRef(true);
   const sending = useRef(false);
-  const enter = useRef(onEnter);
-  enter.current = onEnter;
   const { theme } = useTheme();
   useEffect(() => {
     alive.current = true;
-    const opening = getWelcomeOpening(session);
-    opening.quote.then(value => {
-      if (!alive.current || !isCurrentSession(session)) return;
-      if (value) setQuote(value); else enter.current();
-    });
     return () => { alive.current = false; };
   }, [session]);
   const next = async () => {

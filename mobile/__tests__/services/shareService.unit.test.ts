@@ -47,6 +47,9 @@ jest.mock('../../src/utils/errorHandler', () => ({
   logError: jest.fn(),
 }));
 
+jest.mock('../../src/config', () => ({ getApiBaseUrl: () => 'https://api.example' }));
+jest.mock('../../src/services/auth', () => ({ getAccessTokenSync: () => 'share-token' }));
+
 import { logError } from '../../src/utils/errorHandler';
 import {
   buildShareText,
@@ -461,6 +464,19 @@ describe('ShareService Unit Tests', () => {
   // 7. downloadImages 单元测试
   // =========================================================================
   describe('downloadImages', () => {
+    it('authenticates private API images without forwarding credentials to other origins', async () => {
+      (FileSystem.downloadAsync as jest.Mock).mockResolvedValue({ status: 200, uri: '/tmp/cache/downloaded.jpg' });
+      await downloadImages(['https://api.example/api/v1/attachments/files/a/preview', 'https://external.example/a.jpg']);
+      expect(FileSystem.downloadAsync).toHaveBeenNthCalledWith(1, 'https://api.example/api/v1/attachments/files/a/preview', expect.any(String), { headers: { Authorization: 'Bearer share-token' } });
+      expect(FileSystem.downloadAsync).toHaveBeenNthCalledWith(2, 'https://external.example/a.jpg', expect.any(String));
+    });
+    it('uses separate sanitized cache paths for preview endpoints without storing URL query credentials in filenames', async () => {
+      (FileSystem.downloadAsync as jest.Mock).mockResolvedValue({ status: 200, uri: '/tmp/cache/downloaded.jpg' });
+      await downloadImages(['https://api.example/api/files/a/preview?secret=one', 'https://api.example/api/files/b/preview?secret=two']);
+      const paths = (FileSystem.downloadAsync as jest.Mock).mock.calls.map(call => call[1]);
+      expect(new Set(paths).size).toBe(2);
+      paths.forEach(path => { expect(path).not.toMatch(/[?=]/); expect(path).not.toContain('secret'); });
+    });
     it('成功下载多张图片，返回本地 URI 列表', async () => {
       (FileSystem.downloadAsync as jest.Mock)
         .mockResolvedValueOnce({ status: 200, uri: '/tmp/cache/share_a.jpg' })
@@ -501,7 +517,7 @@ describe('ShareService Unit Tests', () => {
       expect(result).toEqual(['/tmp/cache/fallback.jpg']);
       expect(FileSystem.downloadAsync).toHaveBeenCalledWith(
         'https://example.com/album/',
-        expect.stringMatching(/^\/tmp\/cache\/share_share_\d+\.jpg$/),
+        expect.stringMatching(/^\/tmp\/cache\/share_\d+_[a-z0-9]+_image\.jpg$/),
       );
     });
   });

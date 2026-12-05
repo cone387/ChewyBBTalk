@@ -94,7 +94,11 @@ export async function getCachedBBTalks(session = getSession()): Promise<BBTalk[]
     });
     if (!canAccess(session)) return [];
     return rows.flatMap(row => {
-      try { return [JSON.parse(row.data) as BBTalk]; }
+      try {
+        const item: BBTalk = JSON.parse(row.data);
+        item.visibility = item.visibility === 'public' ? 'public' : 'private';
+        return [item];
+      }
       catch (error) { logError(error, `parse cached bbtalk id=${row.id}`); return []; }
     });
   } catch (error) {

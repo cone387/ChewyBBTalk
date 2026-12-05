@@ -32,7 +32,7 @@ export interface WidgetItem {
   content: string;
   updatedAt: string;
   isPinned: boolean;
-  visibility: 'public' | 'private' | 'friends';
+  visibility: 'public' | 'private';
   tags: Array<{ name: string; color: string }>;
   /** 首张图片附件的 URL；无图时为 null */
   thumbnailUrl: string | null;

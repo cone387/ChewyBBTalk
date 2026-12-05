@@ -5,7 +5,7 @@ import { uploadRetainedMedia, type PendingMedia } from './pendingMedia';
 import type { BBTalk } from '../types';
 import { notifyRecordsChanged } from './recordChanges';
 import { serializeOutboxWrite, waitForOutboxWrites } from './outboxWrites';
-import { clearTransferredDraft } from './drafts';
+import { clearTransferredDraft, restoreOutboxDraft } from './drafts';
 
 type Payload = Parameters<typeof bbtalkApi.createBBTalk>[0];
 export interface QueuedSubmission {
@@ -19,12 +19,16 @@ export interface QueuedSubmission {
   state: 'queued' | 'syncing' | 'failed' | 'conflict' | 'synced';
   createdAt: string;
   attempted?: boolean;
+  paused?: boolean;
   error?: string;
   conflict?: BBTalk;
   record?: BBTalk;
 }
 export type SubmissionInput = Pick<QueuedSubmission, 'payload' | 'pendingMedia' | 'sourceDraftKey' | 'draft' | 'recordId' | 'expectedUpdatedAt' | 'attempted'> & { id?: string };
 const workers = new Map<number, Promise<void>>();
+const activeEntries = new Set<string>();
+const resolvingEntries = new Set<string>();
+const operationKey = (session: Session, id: string) => `${session.generation}:${id}`;
 const listeners = new Set<() => void>();
 export function onOutboxChange(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
 function assertSession(session: Session) {
@@ -89,28 +93,89 @@ async function patch(id: string, changes: Partial<QueuedSubmission>, session: Se
 }
 export function retrySubmission(id: string, resolvedVersion?: string, session = getSession()) {
   return mutate(session, entries => {
+    const key = operationKey(session, id);
+    if (activeEntries.has(key) || resolvingEntries.has(key)) throw new Error('正在同步或核对，请等待本次操作结束后再处理');
     const entry = entries.find(item => item.id === id);
     if (!entry || entry.state === 'synced' || entry.state === 'syncing') return;
     if (entry.state === 'conflict' && (!resolvedVersion || resolvedVersion !== entry.conflict?.updatedAt)) throw new Error('请先查看并确认最新版本');
     if (resolvedVersion) { entry.expectedUpdatedAt = resolvedVersion; entry.attempted = false; }
-    entry.state = 'queued'; entry.error = undefined; entry.conflict = undefined;
+    entry.state = 'queued'; entry.paused = false; entry.error = undefined; entry.conflict = undefined;
   });
 }
 /** Editing is allowed only after a definitive failure, never after an ambiguous network response. */
 export function reviseFailedSubmission(id: string, input: SubmissionInput, session = getSession()) {
   return mutate(session, entries => {
+    const key = operationKey(session, id);
+    if (activeEntries.has(key) || resolvingEntries.has(key)) throw new Error('正在同步或核对，请等待本次操作结束后再处理');
     const entry = entries.find(item => item.id === id);
     if (!entry || entry.state !== 'failed') throw new Error('这条记录仍在同步，请先核对结果');
-    Object.assign(entry, JSON.parse(JSON.stringify(input)), { id, state: 'queued', attempted: false, error: undefined });
+    Object.assign(entry, JSON.parse(JSON.stringify(input)), { id, state: 'queued', attempted: false, paused: false, error: undefined });
     return entry;
   });
 }
+export async function resolveSubmission(id: string, choice: 'cancel' | 'keep-server' | 'save-new', session = getSession(), canResolve = () => true): Promise<'draft' | 'synced' | 'new'> {
+  const key = operationKey(session, id);
+  if (activeEntries.has(key) || resolvingEntries.has(key)) throw new Error('正在同步或核对，请等待本次操作结束后再处理');
+  resolvingEntries.add(key);
+  const assertCurrent = () => { assertSession(session); if (!canResolve()) throw new Error('内容已锁定，请解锁后重试'); };
+  try {
+    assertCurrent();
+    const entry = await mutate(session, entries => {
+      const current = entries.find(item => item.id === id);
+      if (!current || current.state === 'synced') throw new Error('记录已同步，请在记录中查看');
+      if (choice !== 'cancel' && current.state !== 'conflict') throw new Error('请先确认冲突状态');
+      current.paused = true;
+      if (current.state === 'syncing') current.state = 'queued';
+      return current;
+    });
+    if (entry.attempted && !['failed', 'conflict'].includes(entry.state)) {
+      let record: BBTalk | undefined;
+      try { record = entry.recordId ? await bbtalkApi.getBBTalk(entry.recordId) : await bbtalkApi.submissionStatus(entry.id); }
+      catch (error: any) {
+        if ((!entry.recordId && error.status === 410) || (entry.recordId && error.status === 404)) record = undefined;
+        else throw new Error('原请求结果尚未确认，已暂停自动同步。请联网后再次核对，不会假称已取消。');
+      }
+      assertCurrent();
+      if (record && (!entry.recordId || matchesRecord(entry, record))) {
+        await patch(id, { state: 'synced', record, paused: false, error: undefined }, session);
+        notifyRecordsChanged();
+        return 'synced';
+      }
+      if (record && (!entry.expectedUpdatedAt || record.updatedAt === entry.expectedUpdatedAt)) throw new Error('原更新可能仍在处理，已暂停自动同步。请稍后再次核对。');
+    }
+    assertCurrent();
+    const copyId = `${id}_copy`;
+    const draftKey = `compose_draft:${session.scope}:locked:outbox_${choice === 'save-new' ? copyId : id}`;
+    const original: any = entry.draft || {};
+    const draft = { ...original, editItem: choice === 'save-new' ? undefined : original.editItem || entry.conflict, version: 1, content: original.content ?? entry.payload.content, tagNames: original.tagNames ?? entry.payload.tags ?? [],
+      visibility: entry.payload.visibility === 'public' ? 'public' : 'private', attachments: entry.payload.attachments || [],
+      pendingMedia: entry.pendingMedia, location: entry.payload.context?.location || null,
+      baseUpdatedAt: choice === 'save-new' ? undefined : entry.expectedUpdatedAt, outboxId: undefined };
+    await restoreOutboxDraft(draftKey, draft, session, entry.sourceDraftKey === draftKey ? entry.draft : undefined);
+    if (entry.sourceDraftKey !== draftKey) await clearTransferredDraft(entry.sourceDraftKey, entry.draft, session);
+    assertCurrent();
+    await mutate(session, entries => {
+      assertCurrent();
+      const index = entries.findIndex(item => item.id === id);
+      if (index < 0 || !entries[index].paused) throw new Error('同步状态已改变，请重新核对');
+      if (choice === 'save-new') {
+        entries.push({ ...entry, id: copyId, recordId: undefined, expectedUpdatedAt: undefined,
+          state: 'queued', attempted: false, paused: false, error: undefined, conflict: undefined,
+          sourceDraftKey: draftKey, draft, createdAt: new Date().toISOString() });
+      }
+      entries.splice(index, 1);
+    });
+    notifyRecordsChanged();
+    return choice === 'save-new' ? 'new' : 'draft';
+  } finally { resolvingEntries.delete(key); }
+}
+
 export function isRetryableSubmissionError(error: any) {
   return !error?.status || error.status >= 500 || [408, 429].includes(error.status);
 }
 function matchesRecord(entry: QueuedSubmission, record: BBTalk) {
   const p = entry.payload;
-  return record.content === p.content && record.visibility === (p.visibility || 'private') &&
+  return record.content === p.content && record.visibility === (p.visibility === 'public' ? 'public' : 'private') &&
     JSON.stringify(record.tags.map(tag => tag.name).sort()) === JSON.stringify([...(p.tags || [])].sort()) &&
     JSON.stringify(record.attachments.map(att => att.uid)) === JSON.stringify((p.attachments || []).map(att => att.uid)) &&
     Object.entries(p.context || {}).every(([key, value]) => key === 'source' || JSON.stringify(record.context?.[key]) === JSON.stringify(value)) &&
@@ -119,8 +184,13 @@ function matchesRecord(entry: QueuedSubmission, record: BBTalk) {
 async function run(session: Session, canRun: () => boolean) {
   for (let entry of await listOutbox(session)) {
     if (!isCurrentSession(session) || !canRun()) return;
-    if (!['queued', 'syncing'].includes(entry.state)) continue;
+    const key = operationKey(session, entry.id);
+    if (!['queued', 'syncing'].includes(entry.state) || entry.paused || resolvingEntries.has(key)) continue;
+    activeEntries.add(key);
     try {
+      const current = (await listOutbox(session)).find(item => item.id === entry.id);
+      if (!current || current.paused || !['queued', 'syncing'].includes(current.state)) continue;
+      entry = current;
       await clearTransferredDraft(entry.sourceDraftKey, entry.draft, session);
       entry = await patch(entry.id, { state: 'syncing', error: undefined }, session);
       while (entry.pendingMedia.length) {
@@ -161,7 +231,7 @@ async function run(session: Session, canRun: () => boolean) {
         await patch(entry.id, { state: retryable ? 'queued' : 'failed', error: error?.message || '同步未完成，内容保留在本机' }, session);
         if (retryable) return;
       }
-    }
+    } finally { activeEntries.delete(key); }
   }
 }
 export function drainOutbox(session = getSession(), canRun: () => boolean = () => true): Promise<void> {

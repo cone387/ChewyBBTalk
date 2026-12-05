@@ -24,7 +24,7 @@ const arbTag: fc.Arbitrary<Tag> = fc.record({
   color: fc.constantFrom('#3B82F6', '#EF4444', '#10B981'),
 });
 
-const arbVisibility = fc.constantFrom<BBTalk['visibility']>('public', 'private', 'friends');
+const arbVisibility = fc.constantFrom<BBTalk['visibility']>('public', 'private');
 
 const arbBBTalk: fc.Arbitrary<BBTalk> = fc
   .tuple(

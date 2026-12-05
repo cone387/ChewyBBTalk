@@ -35,6 +35,8 @@ jest.mock('react-native-markdown-display', () => 'Markdown');
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('expo-audio', () => ({ useAudioPlayer: () => ({}), setAudioModeAsync: jest.fn() }));
+jest.mock('expo-video', () => ({ useVideoPlayer: () => ({ play: jest.fn(), pause: jest.fn() }), VideoView: 'VideoView' }));
+jest.mock('../src/services/openAttachment', () => ({ openAttachment: jest.fn() }));
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('../src/services/pendingMedia', () => ({ retainMedia: jest.fn(), uploadRetainedMedia: jest.fn(), pruneRetainedMedia: jest.fn() }));
 jest.mock('expo-document-picker', () => ({}));
@@ -57,6 +59,7 @@ beforeEach(async () => {
   (apiClient.get as jest.Mock).mockResolvedValue([]);
   (apiClient.post as jest.Mock).mockReset();
   (apiClient.patch as jest.Mock).mockReset();
+  (uploadRetainedMedia as jest.Mock).mockReset();
 });
 afterEach(cleanup);
 
@@ -410,43 +413,54 @@ test('visibility switches immediately without a confirmation or dropdown', async
 });
 
 
-test('failed attachment upload survives remount and retries before submitting', async () => {
+test('retained attachments survive remount without upload and failed background upload can resume after leaving', async () => {
   const local = { id: 'pending-1', uri: 'file:///retained/photo.jpg', name: 'photo.jpg', mime: 'image/jpeg' };
   (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///temporary/photo.jpg', fileName: 'photo.jpg', mimeType: 'image/jpeg' }] });
   (retainMedia as jest.Mock).mockResolvedValue(local);
-  (uploadRetainedMedia as jest.Mock).mockRejectedValueOnce(new Error('offline'));
   const first = mount(); await act(async () => {});
   fireEvent.changeText(first.getByPlaceholderText('此刻，有什么想记下来的？'), '带照片的记录');
   fireEvent.press(first.getByLabelText('添加图片'));
-  await first.findByText('重试上传');
+  await first.findByText('photo.jpg');
   await first.findByText('草稿已保存到本机');
+  expect(uploadRetainedMedia).not.toHaveBeenCalled();
+  expect(apiClient.post).not.toHaveBeenCalled();
   first.unmount();
   const restored = mount();
   await restored.findByText('photo.jpg');
-  const uploaded = { uid: 'uploaded-1', url: 'https://integration.example/file', type: 'image', filename: 'photo.jpg' };
-  (uploadRetainedMedia as jest.Mock).mockResolvedValueOnce(uploaded);
-  fireEvent.press(restored.getByText('重试上传'));
-  await waitFor(() => expect(restored.queryByText('重试上传')).toBeNull());
-  (apiClient.post as jest.Mock).mockResolvedValueOnce(wire);
   fireEvent.press(restored.getByText('保存'));
   await waitFor(() => expect(mockNavigation.goBack).toHaveBeenCalled());
+  restored.unmount();
+  (uploadRetainedMedia as jest.Mock).mockRejectedValueOnce(new Error('offline'));
   await drainOutbox();
+  expect((await listOutbox())[0]).toMatchObject({ state: 'queued', pendingMedia: [local] });
+  expect(apiClient.post).not.toHaveBeenCalled();
+  const uploaded = { uid: 'uploaded-1', url: 'https://integration.example/file', type: 'image', filename: 'photo.jpg' };
+  (uploadRetainedMedia as jest.Mock).mockResolvedValueOnce(uploaded);
+  (apiClient.post as jest.Mock).mockResolvedValueOnce(wire);
+  await drainOutbox();
+  expect((await listOutbox())[0].state).toBe('synced');
   expect((apiClient.post as jest.Mock).mock.calls[0][1].attachments).toEqual([expect.objectContaining({ uid: 'uploaded-1' })]);
 });
 
-test('failed attachments can be retried individually without uploading the others', async () => {
+test('background upload retains completed attachments and retries only the remaining files', async () => {
   const one = { id: 'one', uri: 'file:///one.jpg', name: 'one.jpg', mime: 'image/jpeg' };
   const two = { id: 'two', uri: 'file:///two.jpg', name: 'two.jpg', mime: 'image/jpeg' };
   await AsyncStorage.setItem(`compose_draft:${getSession().scope}`, JSON.stringify({ version: 1, content: '照片', attachments: [], pendingMedia: [one, two] }));
   const screen = mount();
   await screen.findByText('two.jpg');
-  (uploadRetainedMedia as jest.Mock).mockResolvedValueOnce({ uid: 'two-uploaded', type: 'image', url: 'https://integration.example/two.jpg' });
-  fireEvent.press(screen.getByLabelText('重试上传 two.jpg'));
-  await act(async () => {});
-  await waitFor(() => expect(screen.queryByLabelText('重试上传 two.jpg')).toBeNull());
-  expect(screen.getByLabelText('重试上传 one.jpg')).toBeTruthy();
-  expect(uploadRetainedMedia).toHaveBeenCalledWith(two, getSession());
-  const saved = JSON.parse((await AsyncStorage.getItem(`compose_draft:${getSession().scope}`))!);
-  expect(saved.pendingMedia).toEqual([one]);
-  expect(saved.attachments[0].uid).toBe('two-uploaded');
+  expect(uploadRetainedMedia).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByText('保存'));
+  await waitFor(() => expect(mockNavigation.goBack).toHaveBeenCalled());
+  screen.unmount();
+  const first = { uid: 'one-uploaded', type: 'image', url: 'https://integration.example/one.jpg' };
+  const second = { uid: 'two-uploaded', type: 'image', url: 'https://integration.example/two.jpg' };
+  (uploadRetainedMedia as jest.Mock).mockResolvedValueOnce(first).mockRejectedValueOnce(new Error('offline'));
+  await drainOutbox();
+  expect((await listOutbox())[0]).toMatchObject({ pendingMedia: [two], payload: { attachments: [first] } });
+  expect(apiClient.post).not.toHaveBeenCalled();
+  (uploadRetainedMedia as jest.Mock).mockResolvedValueOnce(second);
+  (apiClient.post as jest.Mock).mockResolvedValueOnce(wire);
+  await drainOutbox();
+  expect((uploadRetainedMedia as jest.Mock).mock.calls.map(call => call[0])).toEqual([one, two, two]);
+  expect((apiClient.post as jest.Mock).mock.calls[0][1].attachments).toEqual([first, second]);
 });

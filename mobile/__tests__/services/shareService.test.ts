@@ -26,6 +26,8 @@ jest.mock('../../src/utils/errorHandler', () => ({
   logError: jest.fn(),
 }));
 
+jest.mock('../../src/utils/imageSource', () => ({ buildImageSource: (url: string) => url }));
+
 import * as fc from 'fast-check';
 import { buildShareText } from '../../src/services/shareService';
 import type { BBTalk, Tag, Attachment } from '../../src/types';
@@ -62,7 +64,6 @@ const arbBBTalk: fc.Arbitrary<BBTalk> = fc.record({
   visibility: fc.oneof(
     fc.constant('public' as const),
     fc.constant('private' as const),
-    fc.constant('friends' as const),
   ),
   tags: fc.array(arbTag, { minLength: 0, maxLength: 10 }),
   attachments: fc.array(arbAttachment, { minLength: 0, maxLength: 5 }),
@@ -105,7 +106,6 @@ describe('ShareService - Property 1: 分享文本组装正确性', () => {
       visibility: fc.oneof(
         fc.constant('public' as const),
         fc.constant('private' as const),
-        fc.constant('friends' as const),
       ),
       tags: fc.constant([] as Tag[]),
       attachments: fc.array(arbAttachment, { minLength: 0, maxLength: 5 }),
@@ -142,7 +142,6 @@ describe('ShareService - Property 1: 分享文本组装正确性', () => {
       visibility: fc.oneof(
         fc.constant('public' as const),
         fc.constant('private' as const),
-        fc.constant('friends' as const),
       ),
       tags: fc.array(arbTag, { minLength: 0, maxLength: 5 }),
       attachments: fc.array(arbNonImageAttachment, { minLength: 1, maxLength: 5 }),

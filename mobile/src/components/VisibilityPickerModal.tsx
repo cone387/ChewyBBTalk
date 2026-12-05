@@ -15,13 +15,13 @@ import type { Theme } from '../theme/ThemeContext';
 
 export interface VisibilityPickerModalProps {
   visible: boolean;
-  onConfirm: (visibility: 'public' | 'private' | 'friends') => void;
+  onConfirm: (visibility: 'public' | 'private') => void;
   onClose: () => void;
   theme: Theme;
 }
 
 interface VisibilityOption {
-  key: 'public' | 'private' | 'friends';
+  key: 'public' | 'private';
   label: string;
   icon: React.ComponentProps<typeof Ionicons>['name'];
   description: string;
@@ -30,7 +30,6 @@ interface VisibilityOption {
 const VISIBILITY_OPTIONS: VisibilityOption[] = [
   { key: 'public', label: '公开', icon: 'globe-outline', description: '所有人可见' },
   { key: 'private', label: '私密', icon: 'lock-closed-outline', description: '仅自己可见' },
-  { key: 'friends', label: '好友', icon: 'people-outline', description: '好友可见' },
 ];
 
 /**
@@ -42,7 +41,7 @@ function VisibilityPickerModal({ visible, onConfirm, onClose, theme }: Visibilit
   const c = theme.colors;
   const { reduceMotion } = useGlassPreferences();
 
-  const handleSelect = useCallback((key: 'public' | 'private' | 'friends') => {
+  const handleSelect = useCallback((key: 'public' | 'private') => {
     if (key === 'public') confirmPublicVisibility(() => onConfirm(key));
     else onConfirm(key);
   }, [onConfirm]);

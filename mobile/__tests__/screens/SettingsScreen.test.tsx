@@ -22,6 +22,8 @@ jest.mock('../../src/services/auth', () => ({ getCurrentUser: jest.fn(), logout:
 jest.mock('../../src/config', () => ({ getApiBaseUrl: () => 'https://example.test' }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getItem: jest.fn(), setItem: jest.fn() }));
 jest.mock('../../src/utils/crossAlert', () => ({ xConfirm: jest.fn(), xAlert: jest.fn() }));
+jest.mock('../../src/hooks/privacyContext', () => ({ usePrivacyController: () => ({ setLocked: mockSetLocked, showCountdown: false, privacyEnabled: false }) }));
+const mockSetLocked = jest.fn();
 
 import React from 'react';
 import SettingsScreen from '../../src/screens/SettingsScreen';
@@ -130,6 +132,12 @@ describe('SettingsScreen persistent tag navigation', () => {
 });
 
 describe('SettingsScreen navigation and logout', () => {
+  it('offers manual lock when countdown and automatic locking are disabled', async () => {
+    await mount();
+    await act(async () => { void buttonByText('立即锁定')!.props.onPress(); });
+    expect(mockSetLocked).toHaveBeenCalledWith(true);
+    expect(NavState.navigate).not.toHaveBeenCalled();
+  });
   it.each([
     ['账号与安全', 'AccountSecurity'],
     ['标签管理', 'TagManagement'],

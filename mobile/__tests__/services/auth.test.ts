@@ -292,6 +292,7 @@ describe('auth logout and user cache', () => {
     jest.resetModules();
     jest.clearAllMocks();
   });
+  afterEach(() => { jest.clearAllTimers(); jest.useRealTimers(); });
 
   it('revokes the refresh token on the server and clears local state', async () => {
     const h = setupAuth({ storage: { bbtalk_access_token: 'old-a', bbtalk_refresh_token: 'r1' } });
@@ -361,6 +362,115 @@ describe('auth logout and user cache', () => {
     expect(await h.auth.initAuth()).toBe(false);
     expect(h.auth.getCurrentUser()).toBeNull();
     await h.auth.logout(); // cancels the 30s retry timer
+  });
+
+  it.each([undefined, '{corrupt'])('recovers an expired token and unusable profile cache %s online', async cached => {
+    const h = setupAuth({ storage: {
+      bbtalk_access_token: makeToken({ exp: 1 }), bbtalk_refresh_token: 'r1',
+      ...(cached ? { bbtalk_user_info: cached } : {}),
+    } });
+    h.fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ access: 'refreshed' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 7, username: 'recovered' })));
+    expect(await h.auth.initAuth()).toBe(true);
+    expect(h.fetchMock.mock.calls[1][1].headers.Authorization).toBe('Bearer refreshed');
+    expect(h.session.getSession().scope).toBe(JSON.stringify(['https://example.test', '7']));
+    expect(h.secureStore.get('bbtalk_user_info')).toContain('recovered');
+  });
+
+  it('bounds an expired-token recovery and ignores a refresh delivered after timeout', async () => {
+    jest.useFakeTimers();
+    const h = setupAuth({ storage: {
+      bbtalk_access_token: makeToken({ exp: 1 }), bbtalk_refresh_token: 'r1',
+    } });
+    let finish!: (response: Response) => void;
+    h.fetchMock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = h.auth.initAuth();
+    await jest.advanceTimersByTimeAsync(1500);
+    expect(await pending).toBe(false);
+    finish(new Response(JSON.stringify({ access: 'stale' })));
+    await jest.advanceTimersByTimeAsync(0);
+    expect(h.fetchMock).toHaveBeenCalledTimes(1);
+    expect(h.session.getSession().scope).toBeNull();
+    expect(h.secureStore.get('bbtalk_refresh_token')).toBe('r1');
+    expect(h.secureStore.get('bbtalk_access_token')).not.toBe('stale');
+  });
+
+  it('restores a cached expired session without waiting for a stalled refresh', async () => {
+    jest.useFakeTimers();
+    const h = setupAuth({ storage: {
+      bbtalk_access_token: makeToken({ exp: 1 }), bbtalk_refresh_token: 'r1',
+      bbtalk_user_info: JSON.stringify({ id: 1, username: 'cached' }),
+    } });
+    h.fetchMock.mockImplementation(() => new Promise(() => {}));
+    let restored: boolean | undefined;
+    void h.auth.initAuth().then((value: boolean) => { restored = value; });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(restored).toBe(true);
+    expect(h.auth.getCurrentUser()?.username).toBe('cached');
+    expect(h.session.getSession().scope).not.toBeNull();
+    expect(h.secureStore.has('bbtalk_refresh_token')).toBe(true);
+    jest.useRealTimers();
+  });
+
+  it('restores a cached valid session while the profile request never responds', async () => {
+    jest.useFakeTimers();
+    const h = setupAuth({ storage: {
+      bbtalk_access_token: makeToken({ exp: Math.floor(Date.now() / 1000) + 3600 }),
+      bbtalk_user_info: JSON.stringify({ id: 1, username: 'cached' }),
+    } });
+    h.fetchMock.mockImplementation(() => new Promise(() => {}));
+    let restored: boolean | undefined;
+    void h.auth.initAuth().then((value: boolean) => { restored = value; });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(restored).toBe(true);
+    expect(h.session.getSession().scope).toBe(JSON.stringify(['https://example.test', '1']));
+    jest.clearAllTimers();
+  });
+
+  it.each([undefined, '{corrupt', JSON.stringify({ id: -1, username: 'invalid' })])('bounds startup with an unusable profile cache %s and an unresponsive server', async cached => {
+    jest.useFakeTimers();
+    const h = setupAuth({ storage: {
+      bbtalk_access_token: makeToken({ exp: Math.floor(Date.now() / 1000) + 3600 }),
+      ...(cached ? { bbtalk_user_info: cached } : {}),
+    } });
+    h.fetchMock.mockImplementation(() => new Promise(() => {}));
+    const pending = h.auth.initAuth();
+    await jest.advanceTimersByTimeAsync(1500);
+    expect(await pending).toBe(false);
+    expect(h.auth.getCurrentUser()).toBeNull();
+    expect(h.session.getSession().scope).toBeNull();
+    expect(h.fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+    jest.clearAllTimers();
+  });
+
+  it('does not restore or clear another session after a late profile response', async () => {
+    jest.useFakeTimers();
+    const h = setupAuth({ storage: { bbtalk_access_token: makeToken({ exp: Math.floor(Date.now() / 1000) + 3600 }) } });
+    let finish!: (response: Response) => void;
+    h.fetchMock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const pending = h.auth.initAuth();
+    await jest.advanceTimersByTimeAsync(0);
+    h.session.setSession('https://example.test', 2);
+    finish(new Response(JSON.stringify({ id: 1, username: 'stale' }), { status: 200 }));
+    expect(await pending).toBe(false);
+    expect(h.session.getSession().scope).toBe(JSON.stringify(['https://example.test', '2']));
+    expect(h.secureStore.has('bbtalk_user_info')).toBe(false);
+    jest.clearAllTimers();
+  });
+
+  it('clears a restored expired session when background refresh is explicitly rejected', async () => {
+    jest.useFakeTimers();
+    const h = setupAuth({ storage: {
+      bbtalk_access_token: makeToken({ exp: 1 }), bbtalk_refresh_token: 'r1',
+      bbtalk_user_info: JSON.stringify({ id: 1, username: 'cached' }),
+    } });
+    h.fetchMock.mockResolvedValue(new Response('{}', { status: 401 }));
+    await h.auth.initAuth();
+    await jest.advanceTimersByTimeAsync(0);
+    expect(h.auth.getCurrentUser()).toBeNull();
+    expect(h.session.getSession().scope).toBeNull();
+    expect(h.secureStore.has('bbtalk_access_token')).toBe(false);
+    jest.clearAllTimers();
   });
 
   it('returns false when credential storage itself fails', async () => {

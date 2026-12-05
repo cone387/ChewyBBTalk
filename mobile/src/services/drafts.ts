@@ -48,17 +48,32 @@ export async function listDrafts(session: Session): Promise<DraftEntry[]> {
       ...(key.startsWith(prefix) ? { recordId: key.slice(prefix.length) } : {}) }];
   });
 }
-export function writeDraft(key: string, value: unknown | null, session: Session): Promise<void> {
-  const serialized = value === null ? null : JSON.stringify(value);
+function queueDraftWrite(key: string, session: Session, write: () => Promise<void>): Promise<void> {
   const next = (queues.get(key) || Promise.resolve()).catch(() => {}).then(async () => {
     if (!isCurrentSession(session)) throw new Error('账号已切换，请重新打开编辑器');
-    if (serialized === null) await AsyncStorage.removeItem(key);
-    else await AsyncStorage.setItem(key, serialized);
+    await write();
     if (isCurrentSession(session)) listeners.forEach(listener => listener());
   });
   queues.set(key, next);
   void next.finally(() => { if (queues.get(key) === next) queues.delete(key); }).catch(() => {});
   return next;
+}
+
+export function writeDraft(key: string, value: unknown | null, session: Session): Promise<void> {
+  const serialized = value === null ? null : JSON.stringify(value);
+  return queueDraftWrite(key, session, () => serialized === null
+    ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, serialized));
+}
+
+/** Preserve edits saved after the queue took ownership of its original snapshot. */
+export function restoreOutboxDraft(key: string, value: unknown, session: Session, transferred?: unknown): Promise<void> {
+  return queueDraftWrite(key, session, async () => {
+    const raw = await AsyncStorage.getItem(key);
+    if (!isCurrentSession(session)) throw new Error('账号已切换，请重新打开编辑器');
+    if (raw === null || raw === JSON.stringify(transferred)) {
+      await AsyncStorage.setItem(key, JSON.stringify(value));
+    }
+  });
 }
 
 export async function readDraft(key: string): Promise<string | null> {
@@ -69,7 +84,17 @@ export async function readDraft(key: string): Promise<string | null> {
   const saved = await AsyncStorage.getItem(`outbox:${session.scope}`);
   const entries = saved ? JSON.parse(saved) : [];
   if (!isCurrentSession(session)) throw new Error('账号已切换');
-  return Array.isArray(entries) && entries.some(entry => entry.sourceDraftKey === key && entry.draft && JSON.stringify(entry.draft) === raw) ? null : raw;
+  if (!Array.isArray(entries)) return raw;
+  if (entries.some(entry => entry.sourceDraftKey === key && entry.draft && JSON.stringify(entry.draft) === raw)) return null;
+  // A saved revision becomes an ordinary draft once its failed submission is removed.
+  try {
+    const draft = JSON.parse(raw);
+    if (draft?.outboxId && !entries.some(entry => entry.id === draft.outboxId)) {
+      delete draft.outboxId;
+      return JSON.stringify(draft);
+    }
+  } catch { /* Older drafts can contain plain text. */ }
+  return raw;
 }
 
 /** Order the transfer cleanup with editor writes and preserve any newer draft. */

@@ -19,7 +19,7 @@ export interface Attachment {
 export interface BBTalk {
   id: string;
   content: string;
-  visibility: 'public' | 'private' | 'friends';
+  visibility: 'public' | 'private';
   tags: Tag[];
   attachments: Attachment[];
   context?: Record<string, any>;
@@ -35,7 +35,7 @@ export interface BBTalkFormData {
   content: string;
   tags: string[];
   attachments: Attachment[];
-  visibility: 'public' | 'private' | 'friends';
+  visibility: 'public' | 'private';
   context?: Record<string, any>;
 }
 

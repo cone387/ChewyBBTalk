@@ -64,7 +64,7 @@ afterEach(() => { act(() => { tree?.unmount(); }); tree = undefined; });
 describe('TagPickerModal rendering', () => {
   it('lists tags with colored dots and unselected icons', async () => {
     await mount(baseProps());
-    expect(hasText('选择标签')).toBe(true);
+    expect(hasText('替换原标签')).toBe(true);
     const dots = tree.root.findAllByType('View')
       .filter((n: any) => n.props.style?.some?.((s: any) => s?.width === 10));
     expect(dots).toHaveLength(1); // only 工作 has a color
@@ -88,18 +88,18 @@ describe('TagPickerModal rendering', () => {
 describe('TagPickerModal selection', () => {
   it('toggles tags on and off with visual feedback', async () => {
     await mount(baseProps());
-    const confirm = footerButton('确认');
-    expect(confirm.props.disabled).toBe(true);
-    expect(childText(confirm.findAllByType('Text')[0].props.children)).toBe('确认');
+    const confirm = footerButton('清空标签');
+    expect(confirm.props.disabled).not.toBe(true);
+    expect(childText(confirm.findAllByType('Text')[0].props.children)).toBe('清空标签');
 
     await act(async () => { void row('工作').props.onPress(); });
     const selected = row('工作');
     expect(selected.props.style.some((s: any) => s?.backgroundColor === THEMES[0].colors.primaryLight)).toBe(true);
-    expect(footerButton('确认').props.disabled).toBe(false);
-    expect(hasText('确认 (1)')).toBe(true);
+    expect(footerButton('替换标签').props.disabled).not.toBe(true);
+    expect(hasText('替换标签 (1)')).toBe(true);
 
     await act(async () => { void row('工作').props.onPress(); });
-    expect(footerButton('确认').props.disabled).toBe(true);
+    expect(footerButton('清空标签').props.disabled).not.toBe(true);
   });
 
   it('confirms the selected names in pick order', async () => {
@@ -107,7 +107,7 @@ describe('TagPickerModal selection', () => {
     await mount(p);
     await act(async () => { void row('生活').props.onPress(); });
     await act(async () => { void row('工作').props.onPress(); });
-    await act(async () => { void footerButton('确认').props.onPress(); });
+    await act(async () => { void footerButton('替换标签').props.onPress(); });
     expect(p.onConfirm).toHaveBeenCalledTimes(1);
     expect(p.onConfirm.mock.calls[0]![0] instanceof Array).toBe(true);
     expect(new Set(p.onConfirm.mock.calls[0]![0])).toEqual(new Set(['生活', '工作']));
@@ -119,8 +119,8 @@ describe('TagPickerModal selection', () => {
     await act(async () => { void row('工作').props.onPress(); });
     await act(async () => { tree.update(<TagPickerModal {...({ ...p, visible: false } as any)} />); });
     await act(async () => { tree.update(<TagPickerModal {...(p as any)} />); });
-    expect(footerButton('确认').props.disabled).toBe(true);
-    expect(hasText('确认 (1)')).toBe(false);
+    expect(footerButton('清空标签').props.disabled).not.toBe(true);
+    expect(hasText('替换标签 (1)')).toBe(false);
   });
 });
 

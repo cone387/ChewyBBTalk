@@ -1,4 +1,5 @@
 import { UI } from '../theme/materials';
+import { usePrivacyController } from '../hooks/privacyContext';
 import React, { useState, useCallback } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -39,6 +40,7 @@ const SECTIONS: MenuSection[] = [
     title: '隐私与安全',
     items: [
       { key: 'privacy', title: '防窥设置', subtitle: '自动锁定、后台预览与截图录屏', icon: 'lock-closed', bgColor: '#7C3AED' },
+      { key: 'lock-now', title: '立即锁定', subtitle: '隐藏历史内容，仍可快速记录', icon: 'lock-closed-outline', bgColor: '#7C3AED' },
     ],
   },
   {
@@ -88,7 +90,9 @@ export default function SettingsScreen({ onLogout }: Props) {
     }, undefined, { confirmText: '退出', destructive: true });
   };
 
+  const privacy = usePrivacyController();
   const handleMenuPress = (key: string) => {
+    if (key === 'lock-now') { privacy?.setLocked(true); return; }
     if (key === 'privacy-policy') {
       Linking.openURL(`${getApiBaseUrl()}/privacy-policy/`);
       return;

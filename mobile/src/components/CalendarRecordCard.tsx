@@ -44,8 +44,8 @@ export default memo(function CalendarRecordCard({ item, onOpen }: { item: BBTalk
         </View>}
       </View>
       <View style={styles.status}>
-        <Ionicons name={item.visibility === 'public' ? 'globe-outline' : item.visibility === 'friends' ? 'people-outline' : 'lock-closed-outline'} size={14} color={c.textSecondary} />
-        <Text style={[styles.metaText, { color: c.textSecondary }]}>{item.visibility === 'public' ? '公开可见' : item.visibility === 'friends' ? '好友可见' : '仅自己'}</Text>
+        <Ionicons name={item.visibility === 'public' ? 'globe-outline' : 'lock-closed-outline'} size={14} color={c.textSecondary} />
+        <Text style={[styles.metaText, { color: c.textSecondary }]}>{item.visibility === 'public' ? '公开可见' : '仅自己'}</Text>
       </View>
     </View>
     {contentBody}

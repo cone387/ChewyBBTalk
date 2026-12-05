@@ -232,7 +232,7 @@ const VisibilityPickerStub = (props: any) => {
   if (props.visible === false) return null;
   return (
     <View>
-      <TouchableOpacity accessibilityLabel="确认可见性选择" onPress={() => props.onConfirm('friends')} />
+      <TouchableOpacity accessibilityLabel="确认可见性选择" onPress={() => props.onConfirm('private')} />
       <TouchableOpacity accessibilityLabel="关闭可见性选择" onPress={props.onClose} />
     </View>
   );
@@ -578,13 +578,17 @@ describe('HomeScreen batch mode', () => {
     await press('批量改标签');
     expect(mockTagPicker.mock.calls[mockTagPicker.mock.calls.length - 1][0].visible).toBe(true);
     await press('确认标签选择');
+    expect(mockBatch.value.batchUpdateTags).not.toHaveBeenCalled();
+    await act(async () => { await mockXConfirm.mock.calls.at(-1)[2](); });
     expect(mockBatch.value.batchUpdateTags).toHaveBeenCalledWith(['a'], ['工作']);
     await press('批量改可见性');
     await press('确认可见性选择');
-    expect(mockBatch.value.batchUpdateVisibility).toHaveBeenCalledWith(['a'], 'friends');
+    expect(mockBatch.value.batchUpdateVisibility).toHaveBeenCalledWith(['a'], 'private');
     await press('批量改标签');
     await press('确认空标签');
-    expect(mockBatch.value.batchUpdateTags).toHaveBeenCalledTimes(1);
+    await act(async () => { await mockXConfirm.mock.calls.at(-1)[2](); });
+    expect(mockBatch.value.batchUpdateTags).toHaveBeenCalledTimes(2);
+    expect(mockBatch.value.batchUpdateTags).toHaveBeenLastCalledWith(['a'], []);
   });
 
   it('blocks batch operations while offline', async () => {
@@ -646,6 +650,18 @@ describe('HomeScreen data lifecycle', () => {
     expect(mockDispatch).toHaveBeenCalledWith({ type: 'bbtalk/fromCache', items: cached });
   });
 
+  it('reloads the full offline snapshot after clearing a filter without remounting', async () => {
+    const cached = [makeTalk('offline')];
+    mockOffline.value.isOffline = true;
+    mockOffline.value.loadCachedData = jest.fn(async () => cached);
+    await mountHome();
+    mockSlice.setBBTalksFromCache.mockClear();
+    await act(async () => tree.update(<HomeScreen selectedTag="t1" selectedDate={null} />));
+    expect(mockSlice.setBBTalksFromCache).not.toHaveBeenCalled();
+    await act(async () => tree.update(<HomeScreen selectedTag={null} selectedDate={null} />));
+    expect(mockSlice.setBBTalksFromCache).toHaveBeenCalledWith(cached);
+  });
+
   it('syncs authoritative network results to the cache once per change', async () => {
     await mountHome();
     expect(mockOffline.value.syncToCache).toHaveBeenCalledTimes(1);
@@ -679,6 +695,38 @@ describe('HomeScreen data lifecycle', () => {
 });
 
 describe('HomeScreen empty and loading states', () => {
+  it('shows the initial failure with retry and a usable new-record action instead of an empty-feed prompt', async () => {
+    Object.assign(mockStoreState.value.bbtalk, { bbtalks: [], error: '离线', hasLoadedFromNetwork: false });
+    await mountHome();
+    expect(mockEmptyState.mock.calls.at(-1)![0]).toMatchObject({ title: '记录暂时无法加载', actionLabel: '重试加载', secondaryActionLabel: '先写一条' });
+    const initialLoads = mockSlice.loadBBTalks.mock.calls.length;
+    await press('重试加载');
+    expect(mockSlice.loadBBTalks).toHaveBeenCalledTimes(initialLoads + 1);
+    await press('先写一条');
+    expect(mockNav.value.navigate).toHaveBeenCalledWith('Compose');
+    expect(hasText('没有更多了')).toBe(false);
+  });
+  it('offers an explicit pagination retry and avoids an automatic retry loop or false end marker', async () => {
+    mockStoreState.value.bbtalk.loadMoreError = '分页失败';
+    await mountHome();
+    expect(tappable('重试加载更多')).toBeDefined();
+    expect(hasText('没有更多了')).toBe(false);
+    await press('触底加载');
+    expect(mockSlice.loadMoreBBTalks).not.toHaveBeenCalled();
+    await press('重试加载更多');
+    expect(mockSlice.loadMoreBBTalks).toHaveBeenCalledTimes(1);
+  });
+  it('keeps cached content and labels refresh failure with an explicit retry', async () => {
+    mockStoreState.value.bbtalk.error = '服务器无响应';
+    mockStoreState.value.bbtalk.hasMore = false;
+    await mountHome();
+    expect(mockCard.mock.calls.at(-1)![0].item.id).toBe('b');
+    expect(tappable('重试刷新')).toBeDefined();
+    expect(hasText('没有更多了')).toBe(false);
+    const initialLoads = mockSlice.loadBBTalks.mock.calls.length;
+    await press('重试刷新');
+    expect(mockSlice.loadBBTalks).toHaveBeenCalledTimes(initialLoads + 1);
+  });
   it('shows skeletons during the first load', async () => {
     mockStoreState.value.bbtalk.isLoading = true;
     mockStoreState.value.bbtalk.bbtalks = [];

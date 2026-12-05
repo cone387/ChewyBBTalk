@@ -2,11 +2,12 @@ import { UI } from '../theme/materials';
 import React, { useCallback, useState, useSyncExternalStore } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { listOutbox, onOutboxChange, retrySubmission, drainOutbox, type QueuedSubmission } from '../services/outbox';
+import { listOutbox, onOutboxChange, retrySubmission, drainOutbox, resolveSubmission, type QueuedSubmission } from '../services/outbox';
+import { createPrivacyOperation } from '../services/privacyOperation';
 import { getSession, isCurrentSession } from '../services/session';
 import { historyIsLocked, subscribeHistoryPrivacy, recordHistoryActivity } from '../services/historyPrivacy';
 import { isSyncOnline, subscribeSyncConnectivity } from '../services/syncConnectivity';
-import { writeDraft } from '../services/drafts';
+import { restoreOutboxDraft } from '../services/drafts';
 import { bbtalkApi } from '../services/api/bbtalkApi';
 import { useTheme } from '../theme/ThemeContext';
 import { xConfirm } from '../utils/crossAlert';
@@ -22,6 +23,26 @@ export default function OutboxScreen() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
+  const [message, setMessage] = useState('');
+  const [resolving, setResolving] = useState(false);
+  const resolvingRef = React.useRef(false);
+  const resolve = (entry: QueuedSubmission, choice: 'cancel' | 'keep-server' | 'save-new') => {
+    const operation = createPrivacyOperation();
+    const descriptions = {
+      cancel: ['停止自动提交？', '尚未发送的内容将转回草稿；结果未知的请求须先核对，不会删除已保存到服务器的记录。'],
+      'keep-server': ['保留服务器版本？', '不覆盖服务器，本机修改转回草稿，不再自动提交。'],
+      'save-new': ['本机版本另存新记录？', '保留服务器原记录，使用本机内容创建一条新记录。'],
+    };
+    xConfirm(descriptions[choice][0], descriptions[choice][1], () => {
+      if (!operation.isCurrent() || resolvingRef.current) return;
+      resolvingRef.current = true; setResolving(true); setMessage('正在处理…');
+      const session = getSession();
+      void resolveSubmission(entry.id, choice, session, operation.isCurrent).then(result => {
+        if (operation.isCurrent()) setMessage(result === 'synced' ? '已核对：原请求已保存到服务器，并未取消。' : result === 'new' ? '已另存为新记录，等待同步。' : '已停止自动提交，本机内容保留在未完成记录中。');
+      }).catch((e: any) => { if (operation.isCurrent()) setMessage(e.message || '处理失败，本机内容仍保留'); })
+        .finally(() => { resolvingRef.current = false; setResolving(false); });
+    }, undefined, { confirmText: '确认处理', cancelText: '继续保留' });
+  };
   useFocusEffect(useCallback(() => {
     let active = true;
     if (locked) { setItems([]); return; }
@@ -33,7 +54,7 @@ export default function OutboxScreen() {
     return () => { active = false; unsubscribe(); };
   }, [locked, refresh]));
   const retry = async (entry: QueuedSubmission, version?: string) => {
-    if (historyIsLocked()) return;
+    if (historyIsLocked() || resolvingRef.current) return;
     const session = getSession();
     try { await retrySubmission(entry.id, version, session); await drainOutbox(session, () => isSyncOnline()); }
     catch (e: any) { if (isCurrentSession(session)) setError(e.message || '重试失败，内容仍保留在本机'); }
@@ -45,10 +66,11 @@ export default function OutboxScreen() {
       const editItem = original.editItem || (entry.recordId ? await bbtalkApi.getBBTalk(entry.recordId) : undefined);
       if (!isCurrentSession(session) || historyIsLocked()) return;
       const draftKey = `compose_draft:${session.scope}:locked:outbox_${entry.id}`;
-      await writeDraft(draftKey, { ...original, version: 1, content: original.content ?? entry.payload.content,
+      await restoreOutboxDraft(draftKey, { ...original, version: 1, content: original.content ?? entry.payload.content,
         tagNames: original.tagNames ?? (original.content == null ? entry.payload.tags || [] : undefined),
         visibility: entry.payload.visibility, attachments: entry.payload.attachments || [], pendingMedia: entry.pendingMedia,
-        location: entry.payload.context?.location || null, baseUpdatedAt: entry.expectedUpdatedAt, editItem, outboxId: entry.id }, session);
+        location: entry.payload.context?.location || null, baseUpdatedAt: entry.expectedUpdatedAt, editItem, outboxId: entry.id }, session,
+        entry.sourceDraftKey === draftKey ? entry.draft : undefined);
       if (isCurrentSession(session) && !historyIsLocked()) navigation.navigate('Compose', { draftKey, editItem, outboxId: entry.id });
     } catch (e: any) { if (isCurrentSession(session)) setError(e.message || '无法打开编辑器，内容仍保留'); }
   };
@@ -57,11 +79,13 @@ export default function OutboxScreen() {
   const button = { minHeight: 48, justifyContent: 'center' as const, paddingHorizontal: 12 };
   return <ScrollView onTouchStart={recordHistoryActivity} style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
     <Text style={{ color: c.textSecondary, marginBottom: 16 }}>{online ? '联网或回到前台时，会继续同步已保存的记录。' : '当前离线，记录保存在本机，联网后继续同步。'}</Text>
+    {!!message && <Text accessibilityLiveRegion="polite" style={{ color: c.text, marginBottom: 12 }}>{message}</Text>}
+    {resolving && <ActivityIndicator color={c.primary} />}
     {loading && <ActivityIndicator color={c.primary} />}
     {!!error && <TouchableOpacity accessibilityRole="button" style={button} onPress={() => setRefresh(v => v + 1)}><Text style={{ color: c.danger }}>{error}</Text></TouchableOpacity>}
     {!loading && !error && !items.length && <Text style={{ color: c.textSecondary }}>没有待同步记录</Text>}
     {items.map(entry => <View key={entry.id} style={{ padding: 16, marginBottom: 12, borderRadius: UI.radius.card, backgroundColor: c.surface }}>
-      <Text style={{ color: ['failed', 'conflict'].includes(entry.state) ? c.danger : c.primary, marginBottom: 8 }}>{labels[entry.state]}</Text>
+      <Text style={{ color: ['failed', 'conflict'].includes(entry.state) ? c.danger : c.primary, marginBottom: 8 }}>{entry.paused ? '自动同步已暂停 · 等待处理' : labels[entry.state]}</Text>
       <Text style={{ color: c.text, fontSize: 16, lineHeight: 25 }}>{entry.payload.content}</Text>
       <Text style={{ color: c.textSecondary, marginTop: 8 }}>{visibilityPresentation(entry.payload.visibility ?? 'private').label} · {new Date(entry.createdAt).toLocaleString()}</Text>
       {entry.pendingMedia.map(media => <Text key={media.id} style={{ color: c.textSecondary, marginTop: 8 }}>{media.name.startsWith('voice_') ? '语音记录' : media.name} · 待上传</Text>)}
@@ -74,7 +98,12 @@ export default function OutboxScreen() {
           <Text style={{ color: c.primary }}>比较后，使用本机修改更新</Text>
         </TouchableOpacity>
       </View>}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View pointerEvents={resolving ? 'none' : 'auto'} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {entry.state === 'conflict' && <>
+          <TouchableOpacity accessibilityRole="button" style={button} onPress={() => resolve(entry, 'keep-server')}><Text style={{ color: c.primary }}>保留服务器版本</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" style={button} onPress={() => resolve(entry, 'save-new')}><Text style={{ color: c.primary }}>本机版本另存新记录</Text></TouchableOpacity>
+        </>}
+        {entry.state !== 'synced' && <TouchableOpacity accessibilityRole="button" style={button} onPress={() => resolve(entry, 'cancel')}><Text style={{ color: c.danger }}>{entry.attempted ? '停止自动提交并核对结果' : '转回草稿，不再提交'}</Text></TouchableOpacity>}
         {['queued', 'failed'].includes(entry.state) && <TouchableOpacity accessibilityRole="button" style={button} onPress={() => { void retry(entry); }}><Text style={{ color: c.primary }}>重试同步</Text></TouchableOpacity>}
         {entry.state === 'failed' && <TouchableOpacity accessibilityRole="button" style={button} onPress={() => { void edit(entry); }}><Text style={{ color: c.primary }}>修改后重试</Text></TouchableOpacity>}
         {entry.state === 'synced' && entry.record && <TouchableOpacity accessibilityRole="button" style={button} onPress={() => navigation.navigate('Compose', { editItem: entry.record })}><Text style={{ color: c.primary }}>查看记录</Text></TouchableOpacity>}

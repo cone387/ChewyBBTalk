@@ -64,6 +64,16 @@ it('allows undo immediately with reduced motion and cancels the dismiss timer', 
   expect(onDismiss).not.toHaveBeenCalled();
 });
 
+it('undoes before an exit animation finishes at the deletion deadline', async () => {
+  RN.Animated.timing.mockImplementationOnce(() => ({ start: jest.fn() }));
+  await mount();
+  act(() => jest.advanceTimersByTime(2999));
+  act(() => tree.root.findByType('TouchableOpacity').props.onPress());
+  expect(onUndo).toHaveBeenCalledTimes(1);
+  act(() => jest.advanceTimersByTime(1000));
+  expect(onDismiss).not.toHaveBeenCalled();
+});
+
 describe('UndoToast visibility', () => {
   it('slides in and shows the message with an undo action', async () => {
     await mount();

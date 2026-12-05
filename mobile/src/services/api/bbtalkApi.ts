@@ -53,7 +53,7 @@ export function transformBBTalk(data: any): BBTalk {
   return {
     id: data.uid,
     content: data.content,
-    visibility: data.visibility || 'private',
+    visibility: data.visibility === 'public' ? 'public' : 'private',
     tags: (data.tags || []).map((t: any) => ({
       id: t.uid,
       name: t.name,
@@ -100,7 +100,7 @@ export const bbtalkApi = {
     content: string;
     tags?: string[];
     attachments?: Attachment[];
-    visibility?: 'public' | 'private' | 'friends';
+    visibility?: 'public' | 'private';
     context?: Record<string, any>;
   }): Promise<BBTalk> {
     const payload: any = {
@@ -119,7 +119,7 @@ export const bbtalkApi = {
         file_size: a.fileSize, mime_type: a.mimeType,
       }));
     }
-    if (data.visibility) payload.visibility = data.visibility;
+    if (data.visibility) payload.visibility = data.visibility === 'public' ? 'public' : 'private';
 
     const response = await apiClient.post<any>('/api/v1/bbtalk', payload, data.submissionKey ? { 'Idempotency-Key': data.submissionKey } : undefined);
     return transformBBTalk(response);
@@ -130,7 +130,7 @@ export const bbtalkApi = {
     if (bbtalk.content !== undefined) payload.content = bbtalk.content;
     if (bbtalk.context !== undefined) payload.context = bbtalk.context;
     if (bbtalk.tags !== undefined) payload.tags = bbtalk.tags.map(t => t.name);
-    if (bbtalk.visibility) payload.visibility = bbtalk.visibility;
+    if (bbtalk.visibility) payload.visibility = bbtalk.visibility === 'public' ? 'public' : 'private';
     if (bbtalk.attachments !== undefined) {
       payload.attachments = bbtalk.attachments.map(a => ({
         uid: a.uid, url: a.url, type: a.type,

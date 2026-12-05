@@ -73,7 +73,6 @@ const arbBBTalk: fc.Arbitrary<BBTalk> = fc.record({
   visibility: fc.oneof(
     fc.constant('public' as const),
     fc.constant('private' as const),
-    fc.constant('friends' as const),
   ),
   tags: fc.array(arbTag, { minLength: 0, maxLength: 10 }),
   attachments: fc.array(arbAttachment, { minLength: 0, maxLength: 10 }),
@@ -399,6 +398,12 @@ describe('OfflineCacheService service guards and failures', () => {
     ]);
     await expect(getCachedBBTalks(active)).resolves.toEqual([talk('intact')]);
     expect(logError).toHaveBeenCalledWith(expect.any(Error), 'parse cached bbtalk id=broken');
+  });
+
+  it('restores a legacy cached record with private visibility before editing', async () => {
+    const item = talk('legacy');
+    db().getAllAsync.mockReturnValue([{ id: item.id, data: JSON.stringify({ ...item, visibility: 'friends' }) }]);
+    await expect(getCachedBBTalks(active)).resolves.toEqual([item]);
   });
 
   it('returns an empty list when the scoped query itself fails', async () => {

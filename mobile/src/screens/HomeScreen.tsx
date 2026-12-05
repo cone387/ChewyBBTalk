@@ -67,7 +67,7 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
     xAlert(title, msg);
   }, []);
 
-  const { hasLoadedFromNetwork, isFiltered, bbtalks, isLoading, hasMore } = useAppSelector(s => s.bbtalk);
+  const { hasLoadedFromNetwork, isFiltered, bbtalks, isLoading, hasMore, error, loadMoreError } = useAppSelector(s => s.bbtalk);
   const { tags, isLoading: tagsLoading } = useAppSelector(s => s.tag);
   const visibleTags = useMemo(() => tags.filter(tag => (tag.bbtalkCount ?? 0) > 0), [tags]);
   const knownSelectedTag = useRef<string | null>(null);
@@ -201,11 +201,15 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
   const handleTagPickerConfirm = useCallback((selectedTagNames: string[]) => {
     setTagPickerVisible(false);
     const ids = Array.from(batch.selectedIds);
-    if (ids.length === 0 || selectedTagNames.length === 0) return;
-    batch.batchUpdateTags(ids, selectedTagNames);
+    if (ids.length === 0) return;
+    const operation = createPrivacyOperation();
+    xConfirm(selectedTagNames.length ? '替换原标签？' : '清空原标签？',
+      `选中的 ${ids.length} 条记录将${selectedTagNames.length ? '替换为所选标签，原标签不会保留' : '移除全部标签'}。`,
+      () => { if (operation.isCurrent()) void batch.batchUpdateTags(ids, selectedTagNames); }, undefined,
+      { confirmText: selectedTagNames.length ? '替换标签' : '清空标签' });
   }, [batch.selectedIds, batch.batchUpdateTags]);
 
-  const handleVisibilityPickerConfirm = useCallback((visibility: 'public' | 'private' | 'friends') => {
+  const handleVisibilityPickerConfirm = useCallback((visibility: 'public' | 'private') => {
     setVisibilityPickerVisible(false);
     const ids = Array.from(batch.selectedIds);
     if (ids.length === 0) return;
@@ -237,8 +241,10 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
     return unsub;
   }, [navigation, privacy.resetPrivacyTimer, privacy.loadPrivacySettings]);
 
-  // --- Offline Cache: init + load cached data on mount ---
+  // The disk snapshot contains the full feed and can be restored after clearing filters.
+  const showFullFeed = !activeSearch && !selectedTag && !selectedDate;
   useEffect(() => {
+    if (!showFullFeed) return;
     let mounted = true;
     (async () => {
       try {
@@ -252,7 +258,7 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
       }
     })();
     return () => { mounted = false; };
-  }, [initCache, loadCachedData, dispatch]);
+  }, [showFullFeed, initCache, loadCachedData, dispatch]);
 
   useEffect(() => { dispatch(loadTags()); }, [dispatch]);
 
@@ -331,7 +337,7 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
   }, [isOffline, foregroundRefresh]);
 
 
-  const onEndReached = useCallback(() => {
+  const loadNextPage = useCallback(() => {
     if (isOffline) return; // Disabled when offline
     if (loadingMoreRef.current || !hasMore || isLoading) return;
     loadingMoreRef.current = true; setLoadingMore(true);
@@ -340,6 +346,10 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
       loadingMoreRef.current = false; setLoadingMore(false);
     });
   }, [dispatch, hasMore, isLoading, selectedTagName, selectedDate, isOffline, activeSearch]);
+
+  const onEndReached = useCallback(() => {
+    if (!loadMoreError && !error) loadNextPage();
+  }, [loadMoreError, error, loadNextPage]);
 
   const showLocation = useCallback((loc: { latitude: number; longitude: number }) => {
     const operation = createPrivacyOperation();
@@ -402,6 +412,10 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
     <OfflineBanner isOffline={isOffline} lastSyncTime={lastSyncTime} theme={theme} />
       <DraftNotice />
       <OutboxNotice />
+      {!!error && bbtalks.length > 0 && <View style={{ padding: 12, gap: 4 }}>
+        <Text accessibilityLiveRegion="polite" style={{ color: c.danger }}>刷新失败，当前显示上次加载的记录。{error}</Text>
+        <TouchableOpacity accessibilityRole="button" onPress={() => { void loadFeed(); }} style={{ minHeight: 48, justifyContent: 'center' }}><Text style={{ color: c.primary }}>重试刷新</Text></TouchableOpacity>
+      </View>}
 
       {!!activeSearch && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`清除关键词筛选：${activeSearch}`}
         style={{ minHeight: 44, paddingHorizontal: 4, justifyContent: 'center' }} onPress={() => changeSearchText('')}>
@@ -418,7 +432,7 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
         </TouchableOpacity>
       )}
 
-  </>, [isOffline, lastSyncTime, theme, activeSearch, c, changeSearchText, selectedDate, handleSelectTag]);
+  </>, [isOffline, lastSyncTime, theme, activeSearch, c, changeSearchText, selectedDate, handleSelectTag, error, bbtalks.length, loadFeed]);
 
   const renderItem = useCallback(({ item }: { item: BBTalk }) => (
     <SwipeableBBTalkCard
@@ -454,6 +468,9 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
           onScrollBeginDrag={onFeedDrag}
           ListEmptyComponent={bbtalks.length === 0 && isLoading ? (
             <View>{[0, 1, 2, 3].map(i => <SkeletonCard key={i} />)}</View>
+          ) : error ? (
+            <EmptyState icon="cloud-offline-outline" title="记录暂时无法加载" hint={`${error}\n不影响写新记录，内容会先保存在本机。`}
+              actionLabel="重试加载" onAction={() => { void loadFeed(); }} secondaryActionLabel="先写一条" onSecondaryAction={() => navigation.navigate('Compose')} />
           ) : !isLoading ? (
             activeSearch || selectedTag || selectedDate ? (
               <EmptyState
@@ -473,7 +490,9 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
               />
             )
           ) : null}
-          ListFooterComponent={loadingMore ? <ActivityIndicator style={{ paddingVertical: 16 }} /> : !hasMore && filteredBBTalks.length > 0 ? <Text style={[styles.noMore, { color: c.textTertiary }]}>没有更多了</Text> : null}
+          ListFooterComponent={loadingMore ? <ActivityIndicator style={{ paddingVertical: 16 }} /> : loadMoreError ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="重试加载更多" onPress={loadNextPage} style={{ padding: 16, minHeight: 48 }}>
+            <Text style={{ color: c.danger, textAlign: 'center' }}>加载更多失败：{loadMoreError}</Text><Text style={{ color: c.primary, textAlign: 'center' }}>点按重试</Text>
+          </TouchableOpacity> : !error && hasLoadedFromNetwork && !hasMore && filteredBBTalks.length > 0 ? <Text style={[styles.noMore, { color: c.textTertiary }]}>没有更多了</Text> : null}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} enabled={!isOffline} tintColor={c.primary} colors={[c.primary]} progressBackgroundColor={c.surface}
             progressViewOffset={batch.batchMode ? 0 : insets.top + sticky.searchHeight + sticky.navigationHeight} />}
           onEndReached={onEndReached} onEndReachedThreshold={0.3}
@@ -483,7 +502,7 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
         </View>
       </Animated.View>
   ), [showTagTabs, visibleTags.length, tagSwipe.listSlideAnim, tagSwipe.panResponder, filteredBBTalks,
-    renderItem, listHeaderComponent, onFeedDrag, isLoading, activeSearch,
+    renderItem, listHeaderComponent, onFeedDrag, isLoading, activeSearch, error, loadMoreError, loadFeed, loadNextPage, hasLoadedFromNetwork,
     selectedTag, selectedDate, clearFilters, navigation, c, loadingMore, hasMore,
     refreshing, onRefresh, isOffline, onEndReached, insets.bottom, insets.top, batch.batchMode, sticky.onScroll, sticky.searchHeight, sticky.navigationHeight]);
 
@@ -588,7 +607,7 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
         </View>
       </Modal>
 
-      <UndoToast visible={!!actions.pendingDelete} onUndo={actions.handleUndo} onDismiss={actions.handleDismiss} />
+      <UndoToast key={actions.pendingDelete?.bbtalk?.id || 'hidden'} visible={!!actions.pendingDelete} onUndo={actions.handleUndo} onDismiss={actions.handleDismiss} />
       <VoiceRecordingOverlay visible={voiceRecording && !batch.batchMode} holdMode={holdRecording.holdMode} cancelHint={holdRecording.cancelHint} stopAction={holdRecording.stopAction} onFinish={handleVoiceFinishAndClose} onCancel={() => setVoiceRecording(false)} />
 
       <TagPickerModal

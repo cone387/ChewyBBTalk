@@ -33,6 +33,8 @@ interface BBTalkState {
   hasMore: boolean;
   isLoading: boolean;
   error: string | null;
+  loadMoreError: string | null;
+  queryKey?: string;
   totalCount: number;
   hasLoadedFromNetwork: boolean;
   isFiltered: boolean;
@@ -45,6 +47,7 @@ const initialState: BBTalkState = {
   hasMore: true,
   isLoading: false,
   error: null,
+  loadMoreError: null,
   totalCount: 0,
   hasLoadedFromNetwork: false,
   isFiltered: false,
@@ -91,7 +94,7 @@ export const createBBTalkAsync = createAsyncThunk(
   'bbtalk/createBBTalk',
   async (data: {
     content: string; submissionKey?: string; tags?: string[]; attachments?: Attachment[];
-    visibility?: 'public' | 'private' | 'friends'; context?: Record<string, any>;
+    visibility?: 'public' | 'private'; context?: Record<string, any>;
   }, { rejectWithValue }) => {
     try {
       return await bbtalkApi.createBBTalk(data);
@@ -142,7 +145,7 @@ const bbtalkSlice = createSlice({
     clearError: (state) => { state.error = null; },
     setBBTalksFromCache: (state, action: PayloadAction<BBTalk[]>) => {
       // Only populate from cache if store is empty (avoid overwriting fresh API data)
-      if (!state.hasLoadedFromNetwork && state.bbtalks.length === 0) {
+      if (!state.hasLoadedFromNetwork && !state.isFiltered && state.bbtalks.length === 0) {
         state.bbtalks = action.payload.filter(item => !state.hiddenRecordIds.includes(item.id));
         state.totalCount = action.payload.length;
         state.hasMore = false; // Cache doesn't have pagination info
@@ -181,6 +184,14 @@ const bbtalkSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(loadBBTalks.pending, (state, action) => {
+        const { search, tags, date } = action.meta.arg || {};
+        const key = JSON.stringify([search || '', [...new Set(tags || [])].sort(), date || '']);
+        if (state.queryKey !== undefined && state.queryKey !== key) {
+          state.bbtalks = []; state.currentPage = 1; state.hasMore = true; state.hasLoadedFromNetwork = false;
+        }
+        state.queryKey = key;
+        state.isFiltered = !!(search || tags?.length || date);
+        state.loadMoreError = null;
         state.activeRequestId = action.meta.requestId; state.isLoading = true; state.error = null; })
       .addCase(loadBBTalks.fulfilled, (state, action) => {
         if (state.activeRequestId !== action.meta.requestId) return;
@@ -199,7 +210,7 @@ const bbtalkSlice = createSlice({
         state.isLoading = false; state.error = action.payload as string;
       })
       .addCase(loadMoreBBTalks.pending, (state, action) => {
-        state.activeRequestId = action.meta.requestId; state.isLoading = true; })
+        state.activeRequestId = action.meta.requestId; state.isLoading = true; state.loadMoreError = null; })
       .addCase(loadMoreBBTalks.fulfilled, (state, action) => {
         if (state.activeRequestId !== action.meta.requestId) return;
         state.activeRequestId = undefined;
@@ -211,8 +222,7 @@ const bbtalkSlice = createSlice({
       .addCase(loadMoreBBTalks.rejected, (state, action) => {
         if (state.activeRequestId !== action.meta.requestId) return;
         state.activeRequestId = undefined;
-        state.isLoading = false; state.error = action.payload as string;
-        state.hasMore = false; // Stop retrying on error
+        state.isLoading = false; state.loadMoreError = action.payload as string; // Stop retrying on error
       })
       .addCase(createBBTalkAsync.fulfilled, (state, action) => {
         if (!state.bbtalks.some(item => item.id === action.payload.id)) {

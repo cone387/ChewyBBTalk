@@ -2,6 +2,7 @@ import AdvancedSettingsScreen from './src/screens/AdvancedSettingsScreen';
 import RecordDetailScreen from './src/screens/RecordDetailScreen';
 import DraftsScreen from './src/screens/DraftsScreen';
 import OutboxSync from './src/components/OutboxSync';
+import NativeActionSheet from './src/components/NativeActionSheet';
 import OutboxScreen from './src/screens/OutboxScreen';
 import PasswordRecoveryScreen from './src/screens/PasswordRecoveryScreen';
 import { getSession, onSessionChange } from './src/services/session';
@@ -216,7 +217,17 @@ export default function App() {
   const activeSession = useSyncExternalStore(onSessionChange, getSession, getSession);
   const privacyLocked = useSyncExternalStore(subscribeHistoryPrivacy, historyIsLocked, historyIsLocked);
   const privacyReady = useSyncExternalStore(subscribeHistoryPrivacy, historyPrivacyIsReady, historyPrivacyIsReady);
-  useEffect(() => { (async () => { await loadApiBaseUrl(); setIsAuthenticated(await initAuth()); setIsReady(true); })(); }, []);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        await loadApiBaseUrl();
+        const restored = await initAuth();
+        if (active) setIsAuthenticated(restored && !!getSession().scope);
+      } finally { if (active) setIsReady(true); }
+    })();
+    return () => { active = false; };
+  }, []);
 
   // 小组件自动同步：登录态变化时启停
   useEffect(() => {
@@ -264,6 +275,7 @@ export default function App() {
             {isAuthenticated ? <PrivacyProvider key={activeSession.generation} showError={xAlert} authenticatedThisLaunch={freshAuthentication}>
               <ThemedNavigator isAuthenticated onLoginSuccess={handleLoginSuccess} onLogout={handleLogout} />
             </PrivacyProvider> : <ThemedNavigator isAuthenticated={false} onLoginSuccess={handleLoginSuccess} onLogout={handleLogout} />}
+            <NativeActionSheet />
             <AppBackgroundBlur />
             <ScreenCaptureProtection />
           </ThemeProvider>

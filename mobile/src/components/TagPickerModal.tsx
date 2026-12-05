@@ -87,7 +87,8 @@ function TagPickerModal({ visible, tags, onConfirm, onClose, theme }: TagPickerM
     <Modal visible={visible} transparent animationType={reduceMotion ? "none" : "slide"} onRequestClose={onClose}>
       <TouchableOpacity accessible={false} style={[styles.overlay, { backgroundColor: c.overlay }]} activeOpacity={1} onPress={onClose}>
         <GlassSurface theme={theme} radius={28} elevated style={styles.sheet} accessibilityViewIsModal onStartShouldSetResponder={() => true}>
-          <Text style={[styles.title, { color: c.text }]}>选择标签</Text>
+          <Text style={[styles.title, { color: c.text }]}>替换原标签</Text>
+          <Text style={{ color: c.textSecondary, marginBottom: 12 }}>所选记录的原标签将全部替换。不选择任何标签可清空原标签。</Text>
 
           {tags.length === 0 ? (
             <EmptyState icon="pricetags-outline" title="暂无可用标签" />
@@ -111,12 +112,11 @@ function TagPickerModal({ visible, tags, onConfirm, onClose, theme }: TagPickerM
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.footerBtn, { backgroundColor: c.primary }]}
-              accessibilityRole="button" accessibilityState={{ disabled: selected.size === 0 }} onPress={handleConfirm}
+              accessibilityRole="button" onPress={handleConfirm}
               activeOpacity={0.7}
-              disabled={selected.size === 0}
             >
-              <Text style={[styles.footerBtnText, { color: '#fff', opacity: selected.size === 0 ? 0.5 : 1 }]}>
-                确认{selected.size > 0 ? ` (${selected.size})` : ''}
+              <Text style={[styles.footerBtnText, { color: '#fff' }]}>
+                {selected.size > 0 ? `替换标签 (${selected.size})` : '清空标签'}
               </Text>
             </TouchableOpacity>
           </View>

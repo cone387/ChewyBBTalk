@@ -2,18 +2,19 @@ import { UI } from '../theme/materials';
 import GlassSurface from '../components/GlassSurface';
 import DraftStatus from '../components/DraftStatus';
 import ImageViewer from '../components/ImageViewer';
+import VideoPlayerButton from '../components/VideoPlayerButton';
+import AttachmentOpenButton from '../components/AttachmentOpenButton';
 import GlassIconButton from '../components/GlassIconButton';
 import { capturePrivacyPlaybackGuard, usePauseOnPrivacySuspension } from '../hooks/usePauseOnPrivacySuspension';
 import { readSubmission, confirmSubmission, type SubmissionIntent } from '../services/submissions';
 import { enqueueSubmission, reviseFailedSubmission } from '../services/outbox';
-import { isSyncOnline } from '../services/syncConnectivity';
 import { historyIsLocked, historyPrivacyIsReady, subscribeHistoryPrivacy, recordHistoryActivity } from '../services/historyPrivacy';
 import { bbtalkApi } from '../services/api/bbtalkApi';
 import { getSession, isCurrentSession } from '../services/session';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  ScrollView, ActivityIndicator, Modal, Linking,
+  ScrollView, ActivityIndicator, Modal,
   Platform, Keyboard, Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,7 +29,6 @@ import { useNavigation, useRoute, usePreventRemove } from '@react-navigation/nat
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { createBBTalkAsync } from '../store/slices/bbtalkSlice';
 import { loadTags } from '../store/slices/tagSlice';
-import { attachmentApi } from '../services/api/mediaApi';
 import { getMarkdownStyles } from '../utils/markdownStyles';
 import { useTheme } from '../theme/ThemeContext';
 import type { Attachment, BBTalk } from '../types';
@@ -38,7 +38,7 @@ import { useHoldToRecord } from '../hooks/useHoldToRecord';
 import { xAlert, xConfirm, xActionSheet } from '../utils/crossAlert';
 import { useDraftAutosave } from '../hooks/useDraftAutosave';
 import { isScopedDraftKey, isUnchangedEditDraft, readDraft, writeDraft } from '../services/drafts';
-import { retainMedia, uploadRetainedMedia, pruneRetainedMedia, type PendingMedia } from '../services/pendingMedia';
+import { retainMedia, pruneRetainedMedia, type PendingMedia } from '../services/pendingMedia';
 import { COMPOSE_TOOLBAR_LABELS } from '../utils/composeToolbarLabels';
 
 import { useAudioPlayer, setAudioModeAsync } from 'expo-audio';
@@ -153,22 +153,27 @@ function CompactAudioButton({ colors: c, playing, onPress }: { colors: any; play
 
 /** 60×60 视频卡片，点击打开播放 */
 function CompactVideoCard({ attachment, colors: c }: { attachment: Attachment; colors: any }) {
+  const [playing, setPlaying] = useState(false);
+  const locked = React.useSyncExternalStore(subscribeHistoryPrivacy, historyIsLocked, historyIsLocked);
+  useEffect(() => { if (locked) setPlaying(false); }, [locked]);
   return (
+    <>
+      <Modal visible={playing && !locked} animationType="none" onRequestClose={() => setPlaying(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回编辑器" style={{ minHeight: 48, padding: 16 }} onPress={() => setPlaying(false)}><Text style={{ color: c.primary }}>返回编辑器</Text></TouchableOpacity>
+          {playing && <VideoPlayerButton attachment={attachment} />}
+        </SafeAreaView>
+      </Modal>
     <TouchableOpacity
       style={[compactStyles.card, { backgroundColor: c.borderLight, borderColor: c.border }]}
       activeOpacity={0.7}
-      onPress={() => {
-        if (Platform.OS === 'web') {
-          window.open(attachment.url, '_blank');
-        } else {
-          const { Linking } = require('react-native');
-          Linking.openURL(attachment.url);
-        }
-      }}
+      accessibilityRole="button" accessibilityLabel={`播放视频 ${attachment.originalFilename || attachment.filename || ''}`}
+      onPress={() => setPlaying(true)}
     >
       <Ionicons name="videocam" size={22} color={c.primary} />
       <Text style={[compactStyles.label, { color: c.textTertiary }]} numberOfLines={1}>视频</Text>
     </TouchableOpacity>
+    </>
   );
 }
 
@@ -208,7 +213,6 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
   const [restoredDraft, setRestoredDraft] = useState(false);
   const [pendingMedia, setPendingMedia] = useState<PendingMedia[]>([]);
   const [uploadError, setUploadError] = useState('');
-  const [uploadingId, setUploadingId] = useState<string>();
   const uploadBusy = useRef(false);
   const leavingRef = useRef(false);
 
@@ -328,7 +332,7 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
               setContent(saved.content.slice(legacyPrefix.length));
               setTagNames(editItem!.tags.map(tag => tag.name));
             } else setTagNames([]);
-            setVisibility(saved.visibility === 'public' || saved.visibility === 'friends' ? saved.visibility : 'private');
+            setVisibility(saved.visibility === 'public' ? 'public' : 'private');
             setAttachments(saved.attachments);
             setLocation(saved.location || null);
             setPendingMedia(Array.isArray(saved.pendingMedia) ? saved.pendingMedia.filter((item: any) => typeof item?.id === 'string' && typeof item?.uri === 'string' && typeof item?.name === 'string' && typeof item?.mime === 'string') : []);
@@ -375,35 +379,6 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
   const currentTags = [...new Set([...tagNames, ...parseTags(content)])];
   const tagChoices = [...new Set([...(lockedCapture ? [] : [...existingTags.map(tag => tag.name), ...(editItem?.tags.map(tag => tag.name) || [])]), ...currentTags])];
 
-  const uploadPending = async (items: PendingMedia[] = pendingMedia) => {
-    if (uploadBusy.current || !isCurrentSession(session)) return;
-    uploadBusy.current = true; setUploading(true); setUploadError('');
-    try {
-      for (const item of items) {
-        setUploadingId(item.id);
-        const att = await uploadRetainedMedia(item, session);
-        if (!isCurrentSession(session)) return;
-        const snapshot = latestDraft.current;
-        if (!snapshot) throw new Error('草稿不可用');
-        const next = { ...snapshot, attachments: [...snapshot.attachments, att], pendingMedia: snapshot.pendingMedia.filter(p => p.id !== item.id) };
-        await writeDraft(draftKey, next, session);
-        latestDraft.current = next;
-        setAttachments(next.attachments);
-        setPendingMedia(next.pendingMedia);
-      }
-    } catch {
-      if (!isCurrentSession(session)) return;
-      setUploadError('上传未完成，附件已保留在本机。联网后可重试。');
-      const snapshot = latestDraft.current;
-      if (snapshot) {
-        const remaining = snapshot.pendingMedia.map(item => items.some(attempt => attempt.id === item.id) ? { ...item, error: '上传未完成' } : item);
-        const next = { ...snapshot, pendingMedia: remaining };
-        latestDraft.current = next; setPendingMedia(remaining);
-        await writeDraft(draftKey, next, session).catch(() => {});
-      }
-    }
-    finally { uploadBusy.current = false; setUploading(false); setUploadingId(undefined); }
-  };
   const addMedia = async (assets: { uri: string; name: string; mime: string }[]) => {
     if (uploadBusy.current) return;
     uploadBusy.current = true; setUploading(true);
@@ -419,7 +394,7 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
       }
     } catch (error: any) { setUploadError(error.message || '无法保存附件，请重试'); return; }
     finally { uploadBusy.current = false; setUploading(false); }
-    if (retained.length && isSyncOnline()) await uploadPending(retained);
+
   };
   const pickMedia = async (type: 'images' | 'videos') => {
     try {
@@ -496,7 +471,7 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
   }, [draftReady]);
 
   const handleSubmit = async () => {
-    if ((!lockedCapture && historyIsLocked()) || submittingRef.current || uploading || !submissionReady || !draftReady || !isCurrentSession(session)) return;
+    if ((!lockedCapture && historyIsLocked()) || submittingRef.current || uploadBusy.current || !submissionReady || !draftReady || !isCurrentSession(session) || (isEditing && !hasUnsavedChanges())) return;
     const cleaned = cleanContent(content) || (attachments.length || pendingMedia.length ? '附件记录' : ''); if (!cleaned) { xAlert('提示', '请输入内容'); return; }
     submittingRef.current = true; Keyboard.dismiss(); setSubmitting(true);
     let queued = false;
@@ -526,7 +501,7 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
     } finally { submittingRef.current = false; setSubmitting(false); }
   };
 
-  const canSubmit = (cleanContent(content).length > 0 || attachments.length > 0 || pendingMedia.length > 0) && submissionReady && draftReady && !submitting && !uploading;
+  const canSubmit = (cleanContent(content).length > 0 || attachments.length > 0 || pendingMedia.length > 0) && (!isEditing || hasUnsavedChanges()) && submissionReady && draftReady && !submitting && !uploading;
 
   const bottomPad = keyboardH > 0 ? 0 : (insets.bottom || 12);
   const previewButton = <TouchableOpacity style={styles.modeToggleBtn}
@@ -573,9 +548,8 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
         </View>}
       </View>}
       <DraftStatus visibility={visibility} onVisibility={() => setVisibility(value => value === 'public' ? 'private' : 'public')}
-        status={autosave.status} onSave={() => { void autosave.save().catch(() => {}); }} pending={pendingMedia} uploading={uploading} uploadingId={uploadingId} error={uploadError}
-        onRetryItem={item => { void uploadPending([item]); }}
-        onRetry={() => { void uploadPending(); }} onRemove={id => { setPendingMedia(prev => prev.filter(item => item.id !== id)); setUploadError(''); }} />
+        status={autosave.status} onSave={() => { void autosave.save().catch(() => {}); }} pending={pendingMedia} uploading={uploading} error={uploadError}
+        onRemove={id => { setPendingMedia(prev => prev.filter(item => item.id !== id)); setUploadError(''); }} />
       {restoredDraft && <Text accessibilityLiveRegion="polite" style={{ color: c.textSecondary, fontSize: 13, paddingHorizontal: 16, paddingVertical: 6 }}>已恢复上次未完成内容</Text>}
       {/* 编辑区 / 预览区 */}
       {editMode === 'edit' ? (
@@ -620,10 +594,10 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
                 ) : att.type === 'video' ? (
                   <CompactVideoCard attachment={att} colors={c} />
                 ) : (
-                  <TouchableOpacity accessibilityRole="button" accessibilityLabel={`打开附件 ${att.originalFilename || '附件'}`} onPress={() => Linking.openURL(att.url).catch(() => xAlert('无法打开附件', '请稍后重试'))} style={[styles.filePlaceholder, { backgroundColor: c.borderLight, borderColor: c.border }]}>
+                  <AttachmentOpenButton attachment={att} style={[styles.filePlaceholder, { backgroundColor: c.borderLight, borderColor: c.border }]}>
                     <Ionicons name="document" size={20} color={c.textTertiary} />
                     <Text style={[styles.fileName, { color: c.textTertiary }]} numberOfLines={1}>{att.originalFilename || '附件'}</Text>
-                  </TouchableOpacity>
+                  </AttachmentOpenButton>
                 )}
                 <TouchableOpacity style={styles.removeBtn} onPress={() => setAttachments(p => p.filter(a => a.uid !== att.uid))} hitSlop={{ top: 11, bottom: 11, left: 11, right: 11 }} accessibilityRole="button" accessibilityLabel="删除附件"><Ionicons name="close" size={12} color="#fff" /></TouchableOpacity>
               </View>

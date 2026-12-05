@@ -1,6 +1,6 @@
 import { historyIsLocked, subscribeHistoryPrivacy, recordHistoryActivity } from '../services/historyPrivacy';
 import React, { useState, useSyncExternalStore } from 'react';
-import { ScrollView, View, Text, TouchableOpacity, Linking, Modal } from 'react-native';
+import { ScrollView, View, Text, TouchableOpacity, Modal } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Markdown from 'react-native-markdown-display';
@@ -12,7 +12,7 @@ import { getMarkdownStyles } from '../utils/markdownStyles';
 import { buildImageSource } from '../utils/imageSource';
 import { formatTime } from '../utils/formatTime';
 import { visibilityPresentation } from '../utils/visibilityPresentation';
-import { xAlert } from '../utils/crossAlert';
+import AttachmentOpenButton from '../components/AttachmentOpenButton';
 import AudioPlayerButton from '../components/AudioPlayerButton';
 import VideoPlayerButton from '../components/VideoPlayerButton';
 import ImageViewer from '../components/ImageViewer';
@@ -47,7 +47,7 @@ export default function RecordDetailScreen() {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 16 }}>{item.tags.map(tag => <Text key={tag.id} style={{ color: c.primary }}>#{tag.name}</Text>)}</View>
       <View style={{ gap: 12 }}>{item.attachments.map(att => att.type === 'image' ? <TouchableOpacity key={att.uid} accessibilityRole="button" accessibilityLabel="查看照片" onPress={() => setImageIndex(images.findIndex(a => a.uid === att.uid))}>
         <Image source={buildImageSource(att.url)} style={{ width: '100%', height: 260, borderRadius: 12 }} contentFit="contain" />
-      </TouchableOpacity> : att.type === 'audio' ? <AudioPlayerButton key={att.uid} attachment={att} /> : att.type === 'video' ? <VideoPlayerButton key={att.uid} attachment={att} /> : <TouchableOpacity key={att.uid} accessibilityRole="button" onPress={() => Linking.openURL(att.url).catch(() => xAlert('无法打开附件', '请稍后重试'))} style={{ padding: 16, borderRadius: 12, backgroundColor: c.surface }}><Text style={{ color: c.primary }}>{att.originalFilename || att.filename || '打开附件'}</Text></TouchableOpacity>)}</View>
+      </TouchableOpacity> : att.type === 'audio' ? <AudioPlayerButton key={att.uid} attachment={att} /> : att.type === 'video' ? <VideoPlayerButton key={att.uid} attachment={att} /> : <AttachmentOpenButton key={att.uid} attachment={att} style={{ padding: 16, borderRadius: 12, backgroundColor: c.surface }}><Text style={{ color: c.primary }}>{att.originalFilename || att.filename || '打开附件'}</Text></AttachmentOpenButton>)}</View>
     </ScrollView>
     <Modal visible={imageIndex !== null} transparent presentationStyle="overFullScreen" onRequestClose={() => setImageIndex(null)}>{imageIndex !== null && <View style={{ flex: 1, backgroundColor: '#000' }}><ImageViewer imageUrl={images[imageIndex].url} onClose={() => setImageIndex(null)} /><GlassIconButton theme={mediaTheme} icon="close" accessibilityLabel="关闭照片" onPress={() => setImageIndex(null)} style={{ position: 'absolute', top: insets.top + 12, right: 16 }} /></View>}</Modal>
   </View>;

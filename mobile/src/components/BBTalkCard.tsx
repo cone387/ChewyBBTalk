@@ -1,7 +1,7 @@
 import React from 'react';
 import { visibilityPresentation } from '../utils/visibilityPresentation';
 import {
-  View, Text, TouchableOpacity, Pressable, StyleSheet, Linking,
+  View, Text, TouchableOpacity, Pressable, StyleSheet,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -12,7 +12,7 @@ import { getMarkdownStyles } from '../utils/markdownStyles';
 import AudioPlayerButton from './AudioPlayerButton';
 import VideoPlayerButton from './VideoPlayerButton';
 import InlineComments from './InlineComments';
-import { xAlert } from '../utils/crossAlert';
+import AttachmentOpenButton from './AttachmentOpenButton';
 import { buildImageSource } from '../utils/imageSource';
 import { formatTime } from '../utils/formatTime';
 
@@ -41,13 +41,10 @@ function renderFileAttachment(att: Attachment, colors: any): React.JSX.Element {
   }
   const iconColor = colors.textSecondary;
   return (
-    <TouchableOpacity
+    <AttachmentOpenButton attachment={att}
       key={att.uid}
       style={[styles.fileCard, { backgroundColor: colors.borderLight, borderColor: colors.border }]}
       activeOpacity={0.7}
-      onPress={() => Linking.openURL(att.url).catch(() => xAlert('提示', '无法打开此文件'))}
-      accessibilityRole="button"
-      accessibilityLabel={`打开附件 ${att.originalFilename || att.filename || '附件'}`}
     >
       <View style={[styles.fileIconWrap, { backgroundColor: iconColor + '18' }]}>
         <Ionicons name="document-outline" size={20} color={iconColor} />
@@ -61,7 +58,7 @@ function renderFileAttachment(att: Attachment, colors: any): React.JSX.Element {
         </Text>
       </View>
       <Ionicons name="open-outline" size={16} color={colors.textTertiary} />
-    </TouchableOpacity>
+    </AttachmentOpenButton>
   );
 }
 

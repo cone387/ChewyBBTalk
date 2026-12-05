@@ -7,7 +7,7 @@ import type { PendingMedia } from '../services/pendingMedia';
 
 export default function DraftStatus({ visibility, onVisibility, status, onSave, pending, uploading, uploadingId, error, onRetry, onRetryItem, onRemove }: {
   visibility: string; onVisibility: () => void; status: string; onSave: () => void;
-  pending: PendingMedia[]; uploading: boolean; error: string; onRetry: () => void; onRemove: (id: string) => void;
+  pending: PendingMedia[]; uploading: boolean; error: string; onRetry?: () => void; onRemove: (id: string) => void;
   uploadingId?: string; onRetryItem?: (item: PendingMedia) => void;
 }) {
   const { theme: { colors: c } } = useTheme();
@@ -25,7 +25,7 @@ export default function DraftStatus({ visibility, onVisibility, status, onSave, 
       </TouchableOpacity>
     </View>
     {(pending.length > 0 || error) && <View style={{ paddingBottom: 8 }}>
-      <Text accessibilityLiveRegion="polite" style={{ color: c.textSecondary, fontSize: 13 }}>{uploading ? '正在上传附件…' : error || '附件待上传，草稿保存在本机'}</Text>
+      <Text accessibilityLiveRegion="polite" style={{ color: c.textSecondary, fontSize: 13 }}>{uploading ? '正在保存附件到本机…' : error || '附件已保留在本机，保存记录后后台上传'}</Text>
       <ScrollView style={{ maxHeight: 100 }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
       {pending.map(item => <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <View style={{ flex: 1 }}><Text numberOfLines={1} style={{ color: c.text, fontSize: 14 }}>{item.name.startsWith('voice_') ? '语音记录' : item.name}</Text>
@@ -35,7 +35,7 @@ export default function DraftStatus({ visibility, onVisibility, status, onSave, 
         <TouchableOpacity disabled={uploading} accessibilityRole="button" accessibilityLabel={`移除待上传附件 ${item.name}`} style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => onRemove(item.id)}><Text style={{ color: c.danger }}>移除</Text></TouchableOpacity>
       </View>)}
       </ScrollView>
-      {pending.length > 0 && !uploading && <TouchableOpacity accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }} onPress={onRetry}><Text style={{ color: c.primary }}>重试上传</Text></TouchableOpacity>}
+      {onRetry && pending.length > 0 && !uploading && <TouchableOpacity accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }} onPress={onRetry}><Text style={{ color: c.primary }}>重试上传</Text></TouchableOpacity>}
     </View>}
   </View>;
 }

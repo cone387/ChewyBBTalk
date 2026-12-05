@@ -1,12 +1,12 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import WelcomeGate from '../src/components/WelcomeGate';
 import WelcomeSettingsScreen from '../src/screens/WelcomeSettingsScreen';
 import PrivacyBoundary from '../src/components/PrivacyBoundary';
 import { welcomeApi } from '../src/services/api/welcomeApi';
 import { clearSession, setSession } from '../src/services/session';
-import { setHistoryLocked, setHistoryPrivacyReady, setHistoryPrivacySuspended } from '../src/services/historyPrivacy';
+import { recordHistoryActivity, setHistoryLocked, setHistoryPrivacyReady, setHistoryPrivacySuspended } from '../src/services/historyPrivacy';
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('expo-linear-gradient', () => ({ LinearGradient: require('react-native').View }));
@@ -69,6 +69,28 @@ test('offline startup bypasses the page, and a switched account never sees the p
   expect(screen.queryByText(one.text)).toBeNull();
   act(() => { setHistoryPrivacyReady(true); setHistoryLocked(false); });
   await screen.findByText('记录首页');
+});
+
+test.each(['touch', 'typing'])('home stays usable while waiting and a late quote cannot interrupt %s', async interaction => {
+  let finish!: (value: unknown) => void;
+  (welcomeApi.next as jest.Mock).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const Editor = () => {
+    const [text, setText] = React.useState('');
+    return <View testID="home"><Text>记录首页</Text><TextInput accessibilityLabel="即时编辑" value={text} onChangeText={value => { recordHistoryActivity(); setText(value); }} /></View>;
+  };
+  const component = <WelcomeGate onSettings={jest.fn()}><Editor /></WelcomeGate>;
+  const screen = render(component);
+  expect(screen.getByText('记录首页')).toBeTruthy();
+  expect(screen.queryByText('正在打开你的扉页…')).toBeNull();
+  if (interaction === 'touch') fireEvent(screen.getByTestId('home'), 'touchStart');
+  fireEvent.changeText(screen.getByLabelText('即时编辑'), '别打断这条记录');
+  await act(async () => finish({ quote: one }));
+  expect(screen.queryByText(one.text)).toBeNull();
+  expect(screen.getByDisplayValue('别打断这条记录')).toBeTruthy();
+  screen.unmount();
+  const again = render(component);
+  expect(again.getByText('记录首页')).toBeTruthy();
+  expect(welcomeApi.next).toHaveBeenCalledTimes(1);
 });
 
 test('personal settings save, preview without rotation, edit, enable and delete', async () => {

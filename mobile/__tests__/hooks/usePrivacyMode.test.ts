@@ -564,6 +564,19 @@ it('ignores a saved lock and elapsed timeout when privacy is disabled', async ()
   expect(onLockChange).not.toHaveBeenCalledWith(true);
 });
 
+it.each(['automatic-disabled', 'countdown-hidden'])('keeps an explicit manual lock after preferences reload with %s', async setting => {
+  if (setting === 'automatic-disabled') settings.privacy_enabled = 'false';
+  settings.show_privacy_countdown = 'false';
+  const { result } = await renderReady();
+  expect(result.current.locked).toBe(false);
+  act(() => result.current.setLocked(true));
+  expect(historyIsLocked()).toBe(true);
+  await act(async () => { await result.current.loadPrivacySettings(); });
+  await act(async () => { await jest.advanceTimersByTimeAsync(1000); });
+  expect(result.current.locked).toBe(true);
+  expect(result.current.showCountdown).toBe(false);
+});
+
 it.each(['user_cancel', 'user_fallback', 'success'])('handles biometric %s without accidentally unlocking', async (outcome) => {
   settings.privacy_locked = 'true';
   (LocalAuthentication.authenticateAsync as jest.Mock).mockResolvedValue(

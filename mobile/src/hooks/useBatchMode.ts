@@ -23,7 +23,7 @@ interface UseBatchModeReturn {
   selectAll: (allIds: string[]) => void;
   batchDelete: (ids: string[]) => Promise<void>;
   batchUpdateTags: (ids: string[], tagNames: string[]) => Promise<void>;
-  batchUpdateVisibility: (ids: string[], visibility: 'public' | 'private' | 'friends') => Promise<void>;
+  batchUpdateVisibility: (ids: string[], visibility: 'public' | 'private') => Promise<void>;
 }
 
 export function useBatchMode({ showError, onComplete }: UseBatchModeOptions): UseBatchModeReturn {
@@ -133,7 +133,7 @@ export function useBatchMode({ showError, onComplete }: UseBatchModeOptions): Us
     if (isCurrentSession(session)) onComplete();
   }, [showError, onComplete, exitBatchMode]);
 
-  const batchUpdateVisibility = useCallback(async (ids: string[], visibility: 'public' | 'private' | 'friends') => {
+  const batchUpdateVisibility = useCallback(async (ids: string[], visibility: 'public' | 'private') => {
     const operation = createPrivacyOperation();
     if (!isCurrentSession(session) || !operation.isCurrent()) return;
     setIsExecuting(true);

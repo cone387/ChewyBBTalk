@@ -31,7 +31,7 @@ const arbAttachment: fc.Arbitrary<Attachment> = fc.record({
 const arbBBTalk: fc.Arbitrary<BBTalk> = fc.record({
   id: fc.uuid(),
   content: fc.string({ minLength: 0, maxLength: 500 }),
-  visibility: fc.constantFrom<BBTalk['visibility']>('public', 'private', 'friends'),
+  visibility: fc.constantFrom<BBTalk['visibility']>('public', 'private'),
   tags: fc.array(arbTag, { maxLength: 10 }),
   attachments: fc.array(arbAttachment, { maxLength: 5 }),
   isPinned: fc.boolean(),

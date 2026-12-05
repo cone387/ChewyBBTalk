@@ -17,6 +17,9 @@ jest.mock('../../src/components/VideoPlayerButton', () => ({ __esModule: true, g
 jest.mock('../../src/components/InlineComments', () => ({ __esModule: true, get default() { return mockInlineComments; } }));
 jest.mock('../../src/utils/crossAlert', () => ({ xAlert: (...args: any[]) => mockXAlert(...args) }));
 jest.mock('../../src/utils/imageSource', () => ({ buildImageSource: (url: string) => ({ uri: url }) }));
+jest.mock('../../src/theme/ThemeContext', () => ({ useTheme: () => ({ theme: require('../../src/theme/themes').THEMES[0] }) }));
+jest.mock('../../src/services/openAttachment', () => ({ openAttachment: jest.fn(async () => undefined) }));
+jest.mock('../../src/services/privacyOperation', () => ({ createPrivacyOperation: () => ({ isCurrent: () => true }) }));
 
 import React from 'react';
 import BBTalkCard, { arePropsEqual } from '../../src/components/BBTalkCard';
@@ -25,7 +28,7 @@ import { THEMES } from '../../src/theme/themes';
 import type { BBTalk, Comment } from '../../src/types';
 
 const { create, act } = require('react-test-renderer');
-const { Linking } = require('react-native');
+const { openAttachment } = require('../../src/services/openAttachment');
 
 let tree: any;
 const settle = async (rounds = 2) => {
@@ -165,13 +168,13 @@ describe('BBTalkCard rendering', () => {
     expect(tree.root.findAllByType('TouchableOpacity').some((n: any) => n.props.accessibilityLabel?.startsWith('打开附件'))).toBe(false);
   });
 
-  it('renders a generic file card with size and opens it externally', async () => {
+  it('renders a generic file card with size and uses the protected opener', async () => {
     const att = { uid: 'f1', url: 'https://f.example/doc.pdf', type: 'file', filename: '报告.pdf', fileSize: 12_288 };
     await mountCard(talk({ attachments: [att] }));
     expect(tappable('打开附件 报告.pdf')).toBeDefined();
     expect(hasText('文件 · 12KB')).toBe(true);
     await press('打开附件 报告.pdf');
-    expect(Linking.openURL).toHaveBeenCalledWith('https://f.example/doc.pdf');
+    expect(openAttachment).toHaveBeenCalledWith(att);
     expect(mockXAlert).not.toHaveBeenCalled();
   });
 
@@ -181,10 +184,10 @@ describe('BBTalkCard rendering', () => {
     expect(hasText('附件')).toBe(true);
     expect(hasText('文件')).toBe(true);
 
-    (Linking.openURL as jest.Mock).mockImplementationOnce(() => Promise.reject(new Error('no app')));
+    (openAttachment as jest.Mock).mockRejectedValueOnce(new Error('no app'));
     await press('打开附件 附件');
     await settle();
-    expect(mockXAlert).toHaveBeenCalledWith('提示', '无法打开此文件');
+    expect(mockXAlert).toHaveBeenCalledWith('无法打开附件', 'no app');
   });
 });
 

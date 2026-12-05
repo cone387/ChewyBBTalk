@@ -26,6 +26,13 @@ it.each([
 ])('normalizes attachment previews for %j', (attachment, url) => {
   expect(transformBBTalk({ ...wire, attachments: [attachment] }).attachments[0]).toMatchObject({ url, type: 'file' });
 });
+it.each(['friends', 'unknown'])('normalizes unsupported legacy visibility %s to private on read and write', async visibility => {
+  expect(transformBBTalk({ ...wire, visibility }).visibility).toBe('private');
+  await bbtalkApi.createBBTalk({ content: 'legacy', visibility } as any);
+  await bbtalkApi.updateBBTalk('record', { visibility } as any, 'revision');
+  expect(apiClient.post).toHaveBeenCalledWith('/api/v1/bbtalk', expect.objectContaining({ visibility: 'private' }), undefined);
+  expect(apiClient.patch).toHaveBeenCalledWith('/api/v1/bbtalk/record', { visibility: 'private' }, { 'If-Match': 'revision' });
+});
 it('serializes submission identity, attachments, tags and source context', async () => {
   await bbtalkApi.createBBTalk({ submissionKey: 'intent', content: 'body', tags: ['Work', 'Life'], visibility: 'private', attachments: [{ uid: 'file', url: 'url', type: 'image', originalFilename: 'original.jpg', mimeType: 'image/jpeg', fileSize: 5 }], context: { location: 'home' } });
   expect(apiClient.post).toHaveBeenCalledWith('/api/v1/bbtalk', expect.objectContaining({ tags: ['Work', 'Life'], visibility: 'private', attachments: [expect.objectContaining({ original_filename: 'original.jpg', mime_type: 'image/jpeg', file_size: 5 })], context: expect.objectContaining({ location: 'home', source: expect.objectContaining({ platform: 'mobile' }) }) }), { 'Idempotency-Key': 'intent' });

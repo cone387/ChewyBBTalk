@@ -86,12 +86,16 @@ async function storeAuth(response: LoginResponse): Promise<void> {
   });
 }
 
-async function clearAuth(): Promise<void> {
+function resetAuthSession(): void {
   clearSession();
   refreshPromise = null;
   currentUser = null;
   _cachedAccessToken = null;
   if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
+}
+
+async function clearAuth(): Promise<void> {
+  resetAuthSession();
   await writeCredentials(async () => {
     await storage.deleteItemAsync(ACCESS_TOKEN_KEY);
     await storage.deleteItemAsync(REFRESH_TOKEN_KEY);
@@ -128,12 +132,11 @@ export async function refreshAccessToken(): Promise<boolean> {
 async function doRefresh(): Promise<boolean> {
   const session = getSession();
   const server = getApiBaseUrl();
-  const refreshToken = await getRefreshToken();
-  if (!refreshToken || !isCurrentSession(session)) return false;
-
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);
   try {
+    const refreshToken = await getRefreshToken();
+    if (!refreshToken || !isCurrentSession(session)) return false;
     const response = await fetch(`${server}/api/v1/bbtalk/auth/token/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -299,47 +302,50 @@ export async function logout(): Promise<void> {
 
 // --- 用户信息 ---
 
+function readUser(value: any): User | null {
+  return value && Number.isSafeInteger(value.id) && value.id > 0 && typeof value.username === 'string' ? value : null;
+}
+
 export async function initAuth(): Promise<boolean> {
+  const initialSession = getSession();
+  const server = getApiBaseUrl();
+  const isCurrent = () => isCurrentSession(initialSession) && server === getApiBaseUrl();
   try {
     const accessToken = await getAccessToken();
-    if (!accessToken) return false;
+    if (!accessToken || !isCurrent()) return false;
     // Bind legacy credentials to the saved server before any later server switch.
-    await storage.setItemAsync(AUTH_SERVER_KEY, getApiBaseUrl());
+    await writeCredentials(async () => {
+      if (isCurrent()) await storage.setItemAsync(AUTH_SERVER_KEY, server);
+    });
+    if (!isCurrent()) return false;
     _cachedAccessToken = accessToken; // 启动时填充内存缓存
-
-    const payload = parseJwt(accessToken);
-    if (payload?.exp) {
-      if (payload.exp < Date.now() / 1000) {
-        // access token 过期，尝试刷新
-        const refreshed = await refreshAccessToken();
-        if (!refreshed) {
-          const saved = await storage.getItemAsync(USER_INFO_KEY);
-          if (saved) {
-            try { currentUser = JSON.parse(saved); } catch { /* 缓存损坏时按未登录处理 */ }
-          }
-          if (currentUser) { setSession(getApiBaseUrl(), currentUser.id); return true; }
-          return false;
-        }
-      } else {
-        startTokenRefresh(accessToken);
-      }
-    }
 
     // 恢复缓存的用户信息
     const saved = await storage.getItemAsync(USER_INFO_KEY);
+    if (!isCurrent()) return false;
+    currentUser = null;
     if (saved) {
-      try { currentUser = JSON.parse(saved); } catch {}
+      try {
+        currentUser = readUser(JSON.parse(saved));
+      } catch { /* 缓存损坏时按未登录处理 */ }
     }
+
+    const payload = parseJwt(accessToken);
+    const expired = !!payload?.exp && payload.exp < Date.now() / 1000;
+    if (!expired) startTokenRefresh(accessToken);
 
     // 冷启动时不要让 /user/me/ 阻塞首屏。已有缓存用户时先恢复登录态，后台刷新最新资料。
     if (currentUser) {
       setSession(getApiBaseUrl(), currentUser.id);
+      if (expired) {
+        void refreshAccessToken();
+        return true;
+      }
       const session = getSession();
       void fetchCurrentUser()
         .then(async (userInfo) => {
-          if (userInfo && isCurrentSession(session)) {
-            currentUser = userInfo;
-            await storage.setItemAsync(USER_INFO_KEY, JSON.stringify(userInfo));
+          if (userInfo && isCurrentSession(session) && userInfo.id === currentUser?.id) {
+            await updateCachedUser(userInfo);
           }
         })
         .catch(() => {});
@@ -348,10 +354,14 @@ export async function initAuth(): Promise<boolean> {
 
     // 获取最新用户信息（失败时不清除登录态，使用缓存）
     try {
-      const userInfo = await fetchCurrentUser();
+      const userInfo = await fetchCurrentUser(expired);
+      if (!isCurrent()) return false;
       if (userInfo) {
-        currentUser = userInfo;
-        await storage.setItemAsync(USER_INFO_KEY, JSON.stringify(userInfo));
+        await writeCredentials(async () => {
+          if (!isCurrent()) return;
+          await storage.setItemAsync(USER_INFO_KEY, JSON.stringify(userInfo));
+          if (isCurrent()) currentUser = userInfo;
+        });
       }
       // userInfo 为 null 但有缓存用户信息时，保持登录态（可能是网络问题）
     } catch {
@@ -359,34 +369,51 @@ export async function initAuth(): Promise<boolean> {
     }
 
     // 只要有有效 token 且有用户信息（缓存或最新），就保持登录
-    if (currentUser) { setSession(getApiBaseUrl(), currentUser.id); return true; }
+    if (!isCurrent()) return false;
+    const restoredUser = getCurrentUser();
+    if (restoredUser) { setSession(server, restoredUser.id); return true; }
 
-    // 没有任何用户信息，清除登录态
-    await clearAuth();
+    // A timed-out refresh may still return. Invalidate it while preserving the
+    // refresh credential for a future online launch; explicit rejection clears it in doRefresh.
+    if (expired) resetAuthSession();
+    else await clearAuth();
     return false;
   } catch {
     return false;
   }
 }
 
-async function fetchCurrentUser(): Promise<User | null> {
+async function fetchCurrentUser(refreshExpiredToken = false): Promise<User | null> {
+  const session = getSession();
+  const server = getApiBaseUrl();
+  const controller = new AbortController();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    const token = await getAccessToken();
-    if (!token) return null;
+    return await Promise.race([read(), new Promise<null>(resolve => {
+      timeout = setTimeout(() => { controller.abort(); resolve(null); }, 1500);
+    })]);
+  } finally { if (timeout) clearTimeout(timeout); }
+  async function read(): Promise<User | null> {
+    try {
+      if (refreshExpiredToken && !await refreshAccessToken()) return null;
+      if (controller.signal.aborted || !isCurrentSession(session)) return null;
+      const token = await getAccessToken();
+      if (!token || controller.signal.aborted || !isCurrentSession(session) || server !== getApiBaseUrl()) return null;
 
-    const response = await fetch(`${getApiBaseUrl()}/api/v1/bbtalk/user/me`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-    });
+      const response = await fetch(`${server}/api/v1/bbtalk/user/me`, {
+        signal: controller.signal,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
 
-    if (response.ok) {
-      return response.json();
+      if (!response.ok) return null;
+      const user = await response.json();
+      return isCurrentSession(session) && !controller.signal.aborted ? readUser(user) : null;
+    } catch {
+      return null;
     }
-    return null;
-  } catch {
-    return null;
   }
 }
 

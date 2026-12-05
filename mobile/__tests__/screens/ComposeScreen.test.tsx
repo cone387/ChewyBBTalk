@@ -66,6 +66,8 @@ jest.mock('expo-location', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaProvider: 'SafeAreaProvider', SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 10, bottom: 12, left: 0, right: 0 }) }));
 jest.mock('../../src/components/ImageViewer', () => 'ImageViewer');
+jest.mock('../../src/components/VideoPlayerButton', () => 'VideoPlayerButton');
+jest.mock('../../src/services/openAttachment', () => ({ openAttachment: jest.fn() }));
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: (...args: any[]) => mockAsyncStorage.getItem(...args),
   setItem: (...args: any[]) => mockAsyncStorage.setItem(...args),
@@ -325,6 +327,13 @@ describe('ComposeScreen rendering and modes', () => {
     expect(tappable('标签 工作').props.accessibilityState.checked).toBe(true);
     expect(input().props.autoFocus).toBe(false);
     expect(mockPrevent?.enabled).toBe(false);
+    expect(tappable('更新').props.disabled).toBe(true);
+    await act(async () => { await tappable('更新').props.onPress(); });
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    await typeIn('直接修改');
+    expect(tappable('更新').props.disabled).toBe(false);
+    await typeIn('原始内容');
+    expect(tappable('更新').props.disabled).toBe(true);
     await typeIn('直接修改');
     expect(mockPrevent?.enabled).toBe(true);
   });
@@ -354,7 +363,7 @@ describe('ComposeScreen drafts', () => {
     expect(imageCount()).toBe(1);
     expect(mockBuildImageSource).toHaveBeenCalledWith('file:///d1');
     expect(hasText('31.2304, 121.4737')).toBe(true);
-    expect(hasText('附件待上传，草稿保存在本机')).toBe(true);
+    expect(hasText('附件已保留在本机，保存记录后后台上传')).toBe(true);
     expect(hasText('p1.jpg')).toBe(true);
     expect(tappable('发布').props.disabled).toBe(false);
   });
@@ -710,26 +719,22 @@ describe('ComposeScreen media', () => {
     return mountCompose();
   }
 
-  it('retries uploading a retained attachment from a restored draft', async () => {
-    const uploaded = att('up1');
-    mockUploadRetained.mockResolvedValue(uploaded);
+  it('transfers retained attachments to the durable queue without waiting for any upload', async () => {
+    mockUploadRetained.mockImplementation(() => new Promise(() => {}));
     await mountWithPendingDraft();
-    await press('重试上传');
-    expect(mockUploadRetained).toHaveBeenCalledWith(pendingItem('p1'), getSession());
-    expect(mockWriteDraft).toHaveBeenCalledWith(expect.stringContaining('compose_draft:'), expect.objectContaining({
-      attachments: [uploaded], pendingMedia: [],
-    }), getSession());
-    expect(imageCount()).toBe(1);
-    expect(tappable('重试上传')).toBeUndefined();
-    expect(hasText('附件待上传，草稿保存在本机')).toBe(false);
+    expect(tappable('保存').props.disabled).toBe(false);
+    await press('保存');
+    expect(mockUploadRetained).not.toHaveBeenCalled();
+    expect(mockEnqueue).toHaveBeenCalledWith(expect.objectContaining({ pendingMedia: [pendingItem('p1')] }), getSession());
+    expect(mockNavHolder.value.goBack).toHaveBeenCalled();
   });
 
-  it('keeps failed uploads local with a retry option', async () => {
+  it('keeps attachments local until explicitly saving a record', async () => {
     mockUploadRetained.mockRejectedValue(new Error('offline'));
     await mountWithPendingDraft();
-    await press('重试上传');
-    expect(hasText('上传未完成，附件已保留在本机。联网后可重试。')).toBe(true);
-    expect(tappable('重试上传')).toBeDefined();
+    expect(hasText('附件已保留在本机，保存记录后后台上传')).toBe(true);
+    expect(mockUploadRetained).not.toHaveBeenCalled();
+    expect(mockEnqueue).not.toHaveBeenCalled();
     expect(hasText('p1.jpg')).toBe(true);
   });
 
@@ -737,20 +742,17 @@ describe('ComposeScreen media', () => {
     await mountWithPendingDraft();
     await press('移除待上传附件 p1.jpg');
     expect(hasText('p1.jpg')).toBe(false);
-    expect(hasText('附件待上传，草稿保存在本机')).toBe(false);
+    expect(hasText('附件已保留在本机，保存记录后后台上传')).toBe(false);
     expect(mockUploadRetained).not.toHaveBeenCalled();
   });
 
-  it('stops uploading retained media when the session changes mid-flight', async () => {
-    let resolveUpload!: (v: any) => void;
-    mockUploadRetained.mockReturnValueOnce(new Promise((resolve) => { resolveUpload = resolve; }));
+  it('does not enqueue another account\'s retained media after a session change', async () => {
     await mountWithPendingDraft();
-    mockWriteDraft.mockClear();
-    await act(async () => { void tappable('重试上传')!.props.onPress(); });
-    setSession('https://api.example', '99');
-    await act(async () => { resolveUpload(att('late')); });
-    await settle();
-    expect(mockWriteDraft).not.toHaveBeenCalled();
+    const save = tappable('保存').props.onPress;
+    act(() => setSession('https://api.example', '99'));
+    await act(async () => { await save(); });
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    expect(mockUploadRetained).not.toHaveBeenCalled();
     expect(hasText('p1.jpg')).toBe(false);
     expect(hasText('编辑内容已锁定')).toBe(true);
     setSession('https://api.example', '1');
@@ -768,12 +770,14 @@ describe('ComposeScreen media', () => {
     await typeIn('配图说明');
     await press('添加图片');
     expect(mockRetainMedia).toHaveBeenCalledWith('file:///new.png', 'new.png', 'image/png', getSession());
-    expect(mockUploadRetained).toHaveBeenCalledWith(retained, getSession());
+    expect(mockUploadRetained).not.toHaveBeenCalled();
     expect(mockWriteDraft).toHaveBeenCalledWith(expect.stringContaining('compose_draft:'), expect.objectContaining({
       content: '配图说明', pendingMedia: [retained],
     }), getSession());
-    expect(imageCount()).toBe(1);
-    expect(hasText('附件待上传，草稿保存在本机')).toBe(false);
+    expect(hasText('new.png')).toBe(true);
+    expect(tappable('保存').props.disabled).toBe(false);
+    await press('保存');
+    expect(mockEnqueue.mock.calls[0][0].pendingMedia).toEqual([retained]);
   });
 
   it('shows the retain error and skips upload when local retention fails', async () => {
@@ -1017,12 +1021,13 @@ describe('ComposeScreen toolbar', () => {
     expect(mockAudioPlayer.pause).toHaveBeenCalled();
   });
 
-  it('opens video attachments externally and labels other file types', async () => {
+  it('opens video attachments inside the app and labels other file types', async () => {
     const { Linking } = require('react-native');
     mockRoute.params = { editItem: makeEditItem({ attachments: [att('v1', 'video'), att('f1', 'file')] }) };
     await mountCompose();
     await press('视频');
-    expect(Linking.openURL).toHaveBeenCalledWith('file:///v1');
+    expect(tree.root.findByType('VideoPlayerButton').props.attachment).toEqual(att('v1', 'video'));
+    expect(Linking.openURL).not.toHaveBeenCalled();
     expect(hasText('f1.orig')).toBe(true);
   });
 });
@@ -1056,7 +1061,8 @@ describe('ComposeScreen voice input', () => {
     await settle();
     expect(input().props.value).toBe('已有内容\n你好');
     expect(mockRetainMedia).toHaveBeenCalledWith('file:///voice.m4a', expect.stringMatching(/^voice_\d+\.m4a$/), 'audio/mp4', getSession());
-    expect(hasText('录音')).toBe(true);
+    expect(hasText('语音记录')).toBe(true);
+    expect(mockUploadRetained).not.toHaveBeenCalled();
     expect(overlayProps().visible).toBe(false);
   });
 });
@@ -1070,8 +1076,8 @@ describe('ComposeScreen media pickers', () => {
     await mountCompose();
     await press('拍照');
     expect(mockRetainMedia).toHaveBeenCalledWith('file:///shot.jpg', expect.stringMatching(/^photo_\d+\.jpg$/), 'image/jpeg', getSession());
-    expect(mockUploadRetained).toHaveBeenCalledWith(pendingItem('cam1'), getSession());
-    expect(imageCount()).toBe(1);
+    expect(mockUploadRetained).not.toHaveBeenCalled();
+    expect(hasText('cam1.jpg')).toBe(true);
   });
 
   it('alerts when the camera or document picker itself fails', async () => {
@@ -1097,7 +1103,8 @@ describe('ComposeScreen media pickers', () => {
     await press('添加视频');
     expect(mockImagePicker.launchImageLibraryAsync).toHaveBeenLastCalledWith(expect.objectContaining({ mediaTypes: ['videos'] }));
     expect(mockRetainMedia).toHaveBeenCalledWith('file:///clip.mp4', expect.stringMatching(/^media_\d+\.mp4$/), 'video/mp4', getSession());
-    expect(hasText('视频')).toBe(true);
+    expect(hasText('clip.mp4')).toBe(true);
+    expect(mockUploadRetained).not.toHaveBeenCalled();
   });
 
   it('attaches a picked document file', async () => {
@@ -1109,7 +1116,8 @@ describe('ComposeScreen media pickers', () => {
     await mountCompose();
     await press('添加文件');
     expect(mockRetainMedia).toHaveBeenCalledWith('file:///note.pdf', 'note.pdf', 'application/pdf', getSession());
-    expect(hasText('docup.orig')).toBe(true);
+    expect(hasText('note.pdf')).toBe(true);
+    expect(mockUploadRetained).not.toHaveBeenCalled();
   });
 
   it('falls back to a generic message when retention fails without details', async () => {
@@ -1205,7 +1213,8 @@ describe('ComposeScreen editing details', () => {
     await act(async () => { resolveRetain(pendingItem('m9', 'a.png')); });
     await settle();
     expect(tree.root.findAllByType('ActivityIndicator').length).toBe(0);
-    expect(imageCount()).toBe(1);
+    expect(hasText('a.png')).toBe(true);
+    expect(tappable('保存').props.disabled).toBe(false);
   });
 });
 
@@ -1285,13 +1294,14 @@ describe('ComposeScreen web playback', () => {
     expect(created[0].paused).toBe(true);
   });
 
-  it('opens video attachments in a new tab on web', async () => {
+  it('opens video attachments through the in-app player on web', async () => {
     const { open } = installWebWindow();
     mockPlatform.OS = 'web';
     mockRoute.params = { editItem: makeEditItem({ attachments: [att('wv', 'video')] }) };
     await mountCompose();
     await press('视频');
-    expect(open).toHaveBeenCalledWith('file:///wv', '_blank');
+    expect(open).not.toHaveBeenCalled();
+    expect(tree.root.findByType('VideoPlayerButton').props.attachment).toEqual(att('wv', 'video'));
   });
 
   it('resets the icon when native audio playback throws', async () => {

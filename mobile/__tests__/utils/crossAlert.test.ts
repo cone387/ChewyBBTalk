@@ -17,8 +17,10 @@ jest.mock('../../src/utils/webAlert', () => ({
   webActionSheet: jest.fn(),
 }));
 
-import { xAlert, xConfirm, xActionSheet } from '../../src/utils/crossAlert';
+import { xAlert, xConfirm, xActionSheet, getNativeActionSheet, dismissNativeActionSheet, selectNativeActionSheet } from '../../src/utils/crossAlert';
 import { setDialogColorScheme } from '../../src/theme/dialogTheme';
+import { setSession } from '../../src/services/session';
+import { setHistoryLocked, setHistoryPrivacyReady, setHistoryPrivacySuspended } from '../../src/services/historyPrivacy';
 
 const RN: any = require('react-native');
 const { Alert, ActionSheetIOS } = RN;
@@ -34,6 +36,9 @@ beforeEach(() => {
   RN.__state.os = 'ios';
   setDialogColorScheme(undefined);
   enableWeb(false);
+  dismissNativeActionSheet();
+  setSession('https://sheet.example', 1);
+  setHistoryPrivacyReady(true); setHistoryLocked(false); setHistoryPrivacySuspended(false);
 });
 
 afterEach(() => enableWeb(false));
@@ -157,17 +162,33 @@ describe('xActionSheet', () => {
     });
   });
 
-  it('maps options onto an android alert', () => {
+  it.each(['lock', 'account', 'background'])('dismisses Android menus and ignores stale selection after %s', reason => {
+    RN.__state.os = 'android';
+    const select = jest.fn();
+    xActionSheet('操作', [{ text: '删除', destructive: true }], select);
+    const sheet = getNativeActionSheet()!;
+    if (reason === 'lock') setHistoryLocked(true);
+    else if (reason === 'account') setSession('https://sheet.example', 2);
+    else setHistoryPrivacySuspended(true);
+    expect(getNativeActionSheet()).toBeNull();
+    selectNativeActionSheet(sheet, 0);
+    expect(select).not.toHaveBeenCalled();
+  });
+
+  it('retains every Android action instead of truncating it to three Alert buttons', () => {
     RN.__state.os = 'android';
     const onSelect = jest.fn();
-    xActionSheet('操作', [{ text: '编辑' }, { text: '删除', destructive: true }], onSelect);
-    const buttons: Array<{ text: string; style: string; onPress: () => void }> = Alert.alert.mock.calls[0]![2];
-    expect(buttons).toEqual([
-      expect.objectContaining({ text: '编辑', style: 'default' }),
-      expect.objectContaining({ text: '删除', style: 'destructive' }),
-      expect.objectContaining({ text: '取消', style: 'cancel' }),
-    ]);
-    buttons[1]!.onPress();
-    expect(onSelect).toHaveBeenCalledWith(1);
+    const options = ['编辑', '置顶', '分享', '复制', '删除', '可见性'].map(text => ({ text, destructive: text === '删除' }));
+    xActionSheet('操作', options, onSelect);
+    expect(Alert.alert).not.toHaveBeenCalled();
+    const sheet = getNativeActionSheet()!;
+    expect(sheet.options).toEqual(options);
+    selectNativeActionSheet(sheet, 4);
+    expect(onSelect).toHaveBeenCalledWith(4);
+    expect(getNativeActionSheet()).toBeNull();
+    xActionSheet('操作', options, onSelect);
+    dismissNativeActionSheet();
+    selectNativeActionSheet(sheet, 5);
+    expect(onSelect).toHaveBeenCalledTimes(1);
   });
 });

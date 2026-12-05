@@ -22,7 +22,7 @@ export default function OutboxNotice() {
   }, [navigation]);
   if (!items.length && !error) return null;
   const pending = items.filter(item => item.state !== 'synced');
-  const problem = pending.some(item => ['failed', 'conflict'].includes(item.state));
+  const problem = pending.some(item => item.paused || ['failed', 'conflict'].includes(item.state));
   const syncing = pending.some(item => item.state === 'syncing');
   return <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate('Outbox')}
     style={{ minHeight: 48, padding: 16, justifyContent: 'center', backgroundColor: c.surface }}>

@@ -45,16 +45,16 @@ beforeEach(() => {
 afterEach(() => { act(() => { tree?.unmount(); }); tree = undefined; });
 
 describe('VisibilityPickerModal rendering', () => {
-  it('offers the three visibility options with descriptions', async () => {
+  it('offers only the two supported visibility options with descriptions', async () => {
     await mount(baseProps());
     expect(hasText('选择可见性')).toBe(true);
     expect(hasText('公开')).toBe(true);
     expect(hasText('所有人可见')).toBe(true);
     expect(hasText('私密')).toBe(true);
     expect(hasText('仅自己可见')).toBe(true);
-    expect(hasText('好友')).toBe(true);
-    expect(hasText('好友可见')).toBe(true);
-    expect(tree.root.findAllByType('Icon').filter((i: any) => i.props.name === 'chevron-forward')).toHaveLength(3);
+    expect(hasText('好友')).toBe(false);
+    expect(hasText('好友可见')).toBe(false);
+    expect(tree.root.findAllByType('Icon').filter((i: any) => i.props.name === 'chevron-forward')).toHaveLength(2);
   });
 
   it('blocks sheet taps from dismissing the overlay', async () => {
@@ -81,14 +81,14 @@ describe('VisibilityPickerModal selection', () => {
     expect(p.onConfirm).not.toHaveBeenCalled();
   });
 
-  it('selects private and friends directly', async () => {
+  it('selects private directly and never offers unsupported friends access', async () => {
     const p = baseProps();
     await mount(p);
     await act(async () => { void option('私密').props.onPress(); });
-    await act(async () => { void option('好友').props.onPress(); });
+    expect(option('好友')).toBeUndefined();
     expect(confirmPublicVisibility).not.toHaveBeenCalled();
-    expect(p.onConfirm).toHaveBeenNthCalledWith(1, 'private');
-    expect(p.onConfirm).toHaveBeenNthCalledWith(2, 'friends');
+    expect(p.onConfirm).toHaveBeenCalledTimes(1);
+    expect(p.onConfirm).toHaveBeenCalledWith('private');
   });
 });
 
