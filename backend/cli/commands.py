@@ -140,6 +140,8 @@ def main(argv=None):
     commands = parser.add_subparsers(dest='command', required=True)
     for name in ('migrate', 'init', 'seed-demo', 'check', 'encrypt-storage-secrets', 'shell'):
         commands.add_parser(name)
+    reminder = commands.add_parser('reminder-worker')
+    reminder.add_argument('--once', action='store_true')
     server = commands.add_parser('serve')
     server.add_argument('--reload', action='store_true')
     backup = commands.add_parser('backup')
@@ -158,6 +160,10 @@ def main(argv=None):
     settings = Settings()
     engine, sessions = database(settings)
     try:
+        if options.command == 'reminder-worker':
+            from services.reminder_delivery import worker
+            worker(sessions, options.once)
+            return
         if options.command == 'migrate':
             upgrade(engine)
             print('数据库迁移完成')

@@ -219,3 +219,11 @@ uv run python tools/benchmark_feed.py --sizes 1000 10000 --repeats 10
 
 SQLite 显式开启事务，使保存点参与外层回滚，参见
 [SQLAlchemy SQLite 事务文档](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#serializable-isolation-savepoints-transactional-ddl)。
+
+## iPhone 记录提醒
+
+在目标部署的根 `.env` 设置 `RECORD_REMINDERS_ENABLED=true` 后重启 worker。启用 Expo 增强推送安全的项目还需配置 `EXPO_PUSH_ACCESS_TOKEN`。APNs 密钥在对应 bundle 和 EAS 项目中配置。测试、恢复或复制生产数据库时保持 worker 关闭，防止向真实设备发送。
+
+单镜像由 supervisor 在迁移完成后启动 reminders；Compose 的 reminders 服务共享数据库与数据卷，等待 backend 健康后启动。手动启动命令是 `uv run python -m cli reminder-worker`，加 `--once` 扫描一轮。停止单镜像进程可用 `supervisorctl stop reminders`（配置控制套接字时），Compose 可用 `docker compose stop reminders`；持续禁用可将上述开关设为 false 并重新创建容器。
+
+账号首次在 iPhone 开启后，常规时段内分散推送；窗口结束仍零记录时每 10 分钟提醒一次，直到当天首次成功保存或本地午夜。网络异常和系统通知设置可能延迟送达。

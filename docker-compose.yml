@@ -12,6 +12,11 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: chewybbtalk-backend
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8020/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
     env_file:
       - path: ./.env
         required: false
@@ -50,6 +55,24 @@ services:
   # ============================================
   # 前端服务（包含Nginx代理）
   # ============================================
+  reminders:
+    build: ./backend
+    command: ["uv", "run", "--frozen", "--no-dev", "python", "-m", "cli", "reminder-worker"]
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/db/db.sqlite3}
+      DATA_DIR: ${DATA_DIR:-/app/data}
+    volumes:
+      - ${HOST_DATA_DIR:-${DATA_DIR:-./data}}:/app/data
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - bbtalk-network
+
   frontend:
     build:
       context: ./frontend
