@@ -10,6 +10,10 @@
 
 **规格**　[随机记录提醒设计与卡片效果图](../specs/2026-12-07-random-record-reminders-design.md)
 
+## 执行状态
+
+服务端、部署和 iPhone 客户端已实现并经过独立审阅。自动化验证已完成。任务 6 中 TestFlight 构建、APNs 签名投递与 iPhone 锁屏实测待执行。[验收记录](../../../mobile/RELEASE_READINESS.md)
+
 ## 全局约束
 
 - 首版 iPhone，默认关闭。默认时段 09:00–21:00，常规随机次数 2–4，支持 1 ≤ N ≤ M ≤ 8。时段内相邻随机点至少间隔 30 分钟。

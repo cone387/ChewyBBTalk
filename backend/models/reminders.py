@@ -8,7 +8,9 @@ from models import Base, UTCDateTime, uid
 
 class ReminderSettings(Base):
     __tablename__ = 'cb_reminder_settings'
-    user_id: Mapped[int] = mapped_column(ForeignKey('cb_users.id', ondelete='CASCADE'), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey('cb_users.id', ondelete='CASCADE'), primary_key=True
+    )
     enabled: Mapped[bool] = mapped_column(default=False)
     timezone: Mapped[str] = mapped_column(String(80), default='UTC')
     start: Mapped[int] = mapped_column(default=540)
@@ -31,7 +33,9 @@ class ReminderDevice(Base):
 
 class ReminderDay(Base):
     __tablename__ = 'cb_reminder_days'
-    user_id: Mapped[int] = mapped_column(ForeignKey('cb_users.id', ondelete='CASCADE'), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey('cb_users.id', ondelete='CASCADE'), primary_key=True
+    )
     local_date: Mapped[date] = mapped_column(primary_key=True)
     completed: Mapped[bool] = mapped_column(default=False)
     revision: Mapped[int] = mapped_column(default=-1)
@@ -53,5 +57,6 @@ class ReminderPoint(Base):
     status: Mapped[str] = mapped_column(String(24), default='pending')
     ticket: Mapped[str | None] = mapped_column(String(128))
     binding: Mapped[str | None] = mapped_column(String(32))
+    claimed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     retry_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     snooze_result: Mapped[str | None] = mapped_column(String(80))

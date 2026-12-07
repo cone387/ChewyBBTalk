@@ -19,6 +19,7 @@ export default function ReminderSettingsScreen() {
   const [values, setValues] = useState(['', '', '', '']);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [savedEnabled, setSavedEnabled] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [receive, setReceive] = useState(false);
   useEffect(() => {
@@ -26,7 +27,7 @@ export default function ReminderSettingsScreen() {
     setMessage('');
     loadSettings().then(s => {
       if (!active) return;
-      setSettings(s); setReceive(false);
+      setSettings(s); setSavedEnabled(s.enabled); setReceive(false);
       setValues([timeLabel(s.start), timeLabel(s.end), String(s.minimum), String(s.maximum)]);
     }).catch(e => { if (active) setMessage(e.message); });
     return () => { active = false; };
@@ -42,19 +43,24 @@ export default function ReminderSettingsScreen() {
     }
     setBusy(true);
     try {
-      setSettings(await applySettings({ ...settings, start, end, minimum, maximum }, receive));
+      const saved = await applySettings({ ...settings, start, end, minimum, maximum }, receive);
+      setSettings(saved); setSavedEnabled(saved.enabled);
       setReceive(false); setMessage('已保存');
-    } catch (error) { setMessage(error instanceof Error ? error.message : '保存失败，请重试'); }
+    } catch (error) {
+      setSettings({ ...settings, enabled: savedEnabled }); setReceive(false);
+      setMessage(error instanceof Error ? error.message : '保存失败，请重试');
+    }
     finally { setBusy(false); }
   }
   return <ScrollView style={{ backgroundColor: c.background }} contentContainerStyle={{ padding: 20, gap: 16 }}>
     {settings && <>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Text style={{ color: c.text, fontSize: 18 }}>记录提醒</Text>
-        <Switch accessibilityLabel="记录提醒开关" value={settings.enabled} disabled={busy} onValueChange={enabled => {
+        <Switch accessibilityLabel="记录提醒开关" value={settings.enabled} disabled={busy || (settings.delivery_enabled === false && !settings.enabled)} onValueChange={enabled => {
           setSettings({ ...settings, enabled }); setReceive(enabled && !settings.receiver);
         }} />
       </View>
+      {settings.delivery_enabled === false && <Text style={{ color: c.textSecondary }}>服务端尚未开启推送，请联系服务管理员。</Text>}
       <Text style={{ color: c.textSecondary }}>时段内随机提醒。结束后还没记，每 10 分钟提醒一次，直到记下今天的第一条或当天结束。</Text>
       {['开始时间', '结束时间', '最少次数', '最多次数'].map((label, index) =>
         <View key={label} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

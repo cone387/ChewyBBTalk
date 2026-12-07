@@ -190,7 +190,8 @@ mobile/
 
 - [ ] 后端语音转文字（Whisper API / faster-whisper，作为设备端 STT 的 fallback）
 - [ ] 存储迁移（本地 ↔ S3）
-- [ ] 推送通知（FCM / APNs）
+- [x] iPhone 记录提醒（Expo / APNs，需服务端开启，真机验收见 RELEASE_READINESS.md）
+- [ ] 社交通知（评论、点赞）
 - [ ] 深度链接（分享链接打开 App）
 - [x] SQLite 离线读取缓存（按服务器与账号隔离）
 - [ ] 离线写入补发、冲突处理与同步队列

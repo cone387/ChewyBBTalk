@@ -1,4 +1,5 @@
 jest.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
   View: 'View', Text: 'Text', TouchableOpacity: 'TouchableOpacity', ScrollView: 'ScrollView',
   Switch: 'Switch', StyleSheet: { create: (value: unknown) => value, hairlineWidth: 0.5 },
   Linking: { openURL: jest.fn(() => Promise.resolve()) },

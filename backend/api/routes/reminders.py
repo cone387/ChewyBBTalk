@@ -3,11 +3,11 @@ from hmac import compare_digest
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from api.dependencies import DB, CurrentUser
 from api.routes.welcome import WriteUser
+from core.config import boolean
 from models import now, uid
 from models.reminders import ReminderDevice, ReminderSettings
 from models.reminders import ReminderPoint
@@ -21,14 +21,22 @@ Installation = Annotated[str, Path(min_length=16, max_length=80, pattern=r'^[A-Z
 
 def config(row):
     if not row:
-        return dict(enabled=False, timezone='UTC', start=540, end=1260, minimum=2, maximum=4,
-                    revision=0, receiver=None)
+        return dict(
+            enabled=False,
+            timezone='UTC',
+            start=540,
+            end=1260,
+            minimum=2,
+            maximum=4,
+            revision=0,
+            receiver=None,
+        )
     return {key: getattr(row, key) for key in ScheduleInput.model_fields}
 
 
 @router.get('/settings')
 def read_settings(db: DB, user: CurrentUser):
-    return config(db.get(ReminderSettings, user.id))
+    return config(db.get(ReminderSettings, user.id)) | {'delivery_enabled': boolean('RECORD_REMINDERS_ENABLED')}
 
 
 @router.put('/settings')
@@ -89,8 +97,14 @@ def delay(point_id: str, data: SnoozeInput, db: DB, user: WriteUser):
     pref = db.get(ReminderSettings, user.id)
     point = db.get(ReminderPoint, point_id)
     device = db.get(ReminderDevice, pref.receiver) if pref and pref.receiver else None
-    if (not device or not point or point.user_id != user.id or device.binding != data.binding
-            or point.binding != data.binding or point.status not in ('sending', 'accepted', 'confirmed', 'unknown')):
+    if (
+        not device
+        or not point
+        or point.user_id != user.id
+        or device.binding != data.binding
+        or point.binding != data.binding
+        or point.status not in ('sending', 'accepted', 'confirmed', 'unknown')
+    ):
         raise HTTPException(404)
     result = snooze(db, pref, point, now())
     db.commit()
@@ -116,7 +130,9 @@ def revoke_offline(installation_id: Installation, data: RevokeInput, db: DB):
         db.rollback()
         lock_owner(db, owner)
         device = db.get(ReminderDevice, installation_id)
-        if device and compare_digest(device.revoke_hash, sha256(data.revoke_key.encode()).hexdigest()):
+        if device and compare_digest(
+            device.revoke_hash, sha256(data.revoke_key.encode()).hexdigest()
+        ):
             revoke(db, device)
         db.commit()
     return {'removed': True}

@@ -1,4 +1,5 @@
 """Resolve local windows once, then schedule in elapsed UTC minutes."""
+
 from datetime import UTC, datetime, time, timedelta
 
 MINUTE = timedelta(minutes=1)
@@ -10,7 +11,7 @@ def boundary(day, zone, minute, *, end=False):
         choices = [wall.replace(tzinfo=zone, fold=fold).astimezone(UTC) for fold in (0, 1)]
         valid = [value for value in choices if value.astimezone(zone).replace(tzinfo=None) == wall]
         if valid:
-            return max(valid) if end else min(valid)
+            return max(valid) if end and minute != 1440 else min(valid)
         wall += MINUTE
 
 
@@ -33,5 +34,7 @@ def regular_times(start, end, minimum, maximum, rng):
 
 
 def followup_times(window_end, next_midnight):
-    return [window_end + offset * MINUTE
-            for offset in range(10, (next_midnight - window_end) // MINUTE, 10)]
+    return [
+        window_end + offset * MINUTE
+        for offset in range(10, (next_midnight - window_end) // MINUTE, 10)
+    ]

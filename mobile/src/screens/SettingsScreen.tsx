@@ -31,6 +31,10 @@ const SECTIONS: MenuSection[] = [
   {
     title: '个性化',
     items: [
+      ...(Platform.OS === 'ios' ? [{
+        key: 'reminders', title: '记录提醒', subtitle: '选一个时段，提醒自己每天记一句',
+        icon: 'notifications-outline' as const, bgColor: '#EF4444',
+      }] : []),
       { key: 'tags', title: '标签管理', subtitle: '整理标签、调整顺序与颜色', icon: 'pricetags-outline', bgColor: '#6366F1' },
       { key: 'theme', title: '外观', subtitle: '跟随系统、浅色与深色', icon: 'color-palette', bgColor: '#8B5CF6' },
       { key: 'welcome', title: '文案欢迎页', subtitle: '用自己的一句话，开始新的一天', icon: 'sunny-outline', bgColor: '#ED975F' },
@@ -161,10 +165,7 @@ export default function SettingsScreen({ onLogout }: Props) {
           <View key={section.title} style={styles.section}>
             <Text style={[styles.sectionTitle, { color: c.textSecondary }]}>{section.title}</Text>
             <View style={[styles.sectionCard, { backgroundColor: c.cardBg }]}>
-              {section.items.map((item, idx) => renderItem(item, idx === section.items.length - 1 && !(Platform.OS === 'ios' && section.title === '个性化')))}
-              {Platform.OS === 'ios' && section.title === '个性化' && renderItem({
-                key: 'reminders', title: '记录提醒', subtitle: '选一个时段，提醒自己每天记一句', icon: 'notifications-outline', bgColor: c.primary,
-              }, true)}
+              {section.items.map((item, idx) => renderItem(item, idx === section.items.length - 1))}
             </View>
           </View>
         ))}

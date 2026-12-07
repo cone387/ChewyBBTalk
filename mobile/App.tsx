@@ -237,6 +237,22 @@ export default function App() {
   }, []);
   const [isReady, setIsReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !isReady || isAuthenticated) return;
+    const retryRevocations = () => {
+      if (!getSession().scope) {
+        const { refreshSubscription } = require('./src/services/reminders') as typeof import('./src/services/reminders');
+        void refreshSubscription().catch(() => {});
+      }
+    };
+    retryRevocations();
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') retryRevocations(); });
+    const net = (require('@react-native-community/netinfo') as typeof import('@react-native-community/netinfo')).default;
+    const unsubscribe = net.addEventListener(state => {
+      if (state.isConnected && state.isInternetReachable !== false) retryRevocations();
+    });
+    return () => { listener.remove(); unsubscribe(); };
+  }, [isReady, isAuthenticated]);
   const [freshAuthentication, setFreshAuthentication] = useState(false);
   const activeSession = useSyncExternalStore(onSessionChange, getSession, getSession);
   const privacyLocked = useSyncExternalStore(subscribeHistoryPrivacy, historyIsLocked, historyIsLocked);

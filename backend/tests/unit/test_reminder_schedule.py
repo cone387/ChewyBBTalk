@@ -22,10 +22,16 @@ def test_random_slots_and_followup_cutoff():
     assert not followup_times(midnight, midnight)
 
 
+def test_2400_uses_first_midnight_on_fold():
+    zone = ZoneInfo('America/Havana')
+    assert boundary(date(2026, 10, 31), zone, 1440, end=True) == boundary(
+        date(2026, 11, 1), zone, 0
+    )
+
+
 def test_dst_boundaries():
     zone = ZoneInfo('America/New_York')
     day = date(2026, 11, 1)
     assert boundary(day, zone, 90, end=True) - boundary(day, zone, 90) == timedelta(hours=1)
     day = date(2026, 3, 8)
     assert boundary(day, zone, 135) == boundary(day, zone, 180)
-

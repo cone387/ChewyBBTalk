@@ -9,7 +9,10 @@ from services.reminder_schedule import boundary
 
 
 def lock_owner(db, user_id):
-    db.execute(update(User).where(User.id == user_id).values(id=user_id, update_time=User.update_time))
+    db.execute(
+        # A non-key update can coexist with foreign-key checks for concurrent record inserts.
+        update(User).where(User.id == user_id).values(update_time=User.update_time)
+    )
 
 
 def get_day(db, pref, stamp):
@@ -20,14 +23,25 @@ def get_day(db, pref, stamp):
         row = ReminderDay(user_id=pref.user_id, local_date=day, completed=False, revision=-1)
         db.add(row)
     if not row.completed:
-        row.completed = db.scalar(select(BBTalk.id).where(
-            BBTalk.user_id == pref.user_id, BBTalk.create_time >= boundary(day, zone, 0),
-            BBTalk.create_time < boundary(day + timedelta(days=1), zone, 0)).limit(1)) is not None
+        row.completed = (
+            db.scalar(
+                select(BBTalk.id)
+                .where(
+                    BBTalk.user_id == pref.user_id,
+                    BBTalk.create_time >= boundary(day, zone, 0),
+                    BBTalk.create_time < boundary(day + timedelta(days=1), zone, 0),
+                )
+                .limit(1)
+            )
+            is not None
+        )
     return row
 
 
 def cancel_pending(db, user_id, day=None):
-    query = update(ReminderPoint).where(ReminderPoint.user_id == user_id, ReminderPoint.status == 'pending')
+    query = update(ReminderPoint).where(
+        ReminderPoint.user_id == user_id, ReminderPoint.status == 'pending'
+    )
     if day is not None:
         query = query.where(ReminderPoint.local_date == day)
     db.execute(query.values(status='cancelled'))

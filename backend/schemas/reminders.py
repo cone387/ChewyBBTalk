@@ -26,7 +26,9 @@ class ScheduleInput(BaseModel):
 
 
 class DeviceInput(BaseModel):
-    token: str = Field(pattern=r'^(ExpoPushToken|ExponentPushToken)\[[A-Za-z0-9_-]+\]$', max_length=255)
+    token: str = Field(
+        pattern=r'^(ExpoPushToken|ExponentPushToken)\[[A-Za-z0-9_-]+\]$', max_length=255
+    )
     revoke_key: str = Field(min_length=32, max_length=128)
 
 

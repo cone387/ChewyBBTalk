@@ -11,6 +11,7 @@ const native = (): typeof Notifications => require('expo-notifications');
 export const snoozeAction = 'snooze-30';
 
 export interface ReminderSettings {
+  delivery_enabled?: boolean;
   enabled: boolean; start: number; end: number; minimum: number; maximum: number;
   timezone: string; revision: number; receiver: string | null; thisDevice: boolean;
 }
@@ -145,7 +146,9 @@ export async function handleReminder(response: Notifications.NotificationRespons
   if (response.actionIdentifier === snoozeAction) {
     const reply = await apiClient.post<{ result: string }>(api + '/occurrences/' + encodeURIComponent(data.id) + '/snooze', { binding: row.binding });
     if (!isCurrentSession(session)) return;
-    return reply.result === 'expired' ? '这条提醒已结束' : reply.result === 'merged' ? '已合并到下一条提醒' : '已推迟 30 分钟';
+    if (reply.result === 'until-midnight') return '今天的提醒已暂停';
+    if (reply.result === 'expired') return '这条提醒已结束';
+    return reply.result === 'merged' ? '已合并到下一条提醒' : '已推迟 30 分钟';
   }
   if (response.actionIdentifier === native().DEFAULT_ACTION_IDENTIFIER) open();
 }

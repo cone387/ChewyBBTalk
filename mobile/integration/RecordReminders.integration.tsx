@@ -7,6 +7,17 @@ jest.mock('../src/services/reminders', () => ({
   loadSettings: jest.fn(), applySettings: jest.fn(),
 }));
 jest.mock('../src/theme/ThemeContext', () => ({ useTheme: () => ({ theme: { colors: {} } }) }));
+test('permission refusal restores the last saved switch state', async () => {
+  (loadSettings as jest.Mock).mockResolvedValue(defaults);
+  (applySettings as jest.Mock).mockRejectedValueOnce(new Error('系统设置中未授权'));
+  const screen = render(<ReminderSettingsScreen />);
+  await screen.findByDisplayValue('09:00');
+  fireEvent(screen.getByLabelText('记录提醒开关'), 'valueChange', true);
+  fireEvent.press(screen.getByText('保存'));
+  await screen.findByText('系统设置中未授权');
+  expect(screen.getByLabelText('记录提醒开关').props.value).toBe(false);
+});
+
 const defaults = { enabled: false, start: 540, end: 1260, minimum: 2, maximum: 4,
   timezone: 'Asia/Shanghai', revision: 0, receiver: null, thisDevice: false };
 

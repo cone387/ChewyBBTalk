@@ -2,20 +2,28 @@ import { AppState } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { getSession, isCurrentSession } from './session';
 import { handleReminder, refreshSubscription } from './reminders';
+import { historyIsLocked, historyPrivacyIsReady, historyPrivacyIsSuspended,
+  historyPrivacyResumePending, subscribeHistoryPrivacy } from './historyPrivacy';
+
+const unlocked = () => historyPrivacyIsReady() && !historyIsLocked()
+  && !historyPrivacyIsSuspended() && !historyPrivacyResumePending();
 import { xAlert } from '../utils/crossAlert';
 
 export function listenForReminders(openComposer: () => void) {
   const session = getSession();
   let active = true;
+  let deferred: Notifications.NotificationResponse | null = null;
   const handled = new Set<string>();
   const receive = async (response: Notifications.NotificationResponse | null) => {
     if (!active || !response || !isCurrentSession(session)) return;
+    if (!unlocked()) { deferred = response; return; }
+    deferred = null;
     const key = response.notification.request.identifier + ':' + response.actionIdentifier;
     if (handled.has(key)) return;
     handled.add(key);
     try {
       const result = await handleReminder(response, () => {
-        if (active && isCurrentSession(session)) openComposer();
+        if (active && isCurrentSession(session) && unlocked()) openComposer();
       });
       if (result && active) xAlert('记录提醒', result);
     } catch (error) {
@@ -26,6 +34,7 @@ export function listenForReminders(openComposer: () => void) {
       }
     }
   };
+  const unsubscribePrivacy = subscribeHistoryPrivacy(() => { if (deferred && unlocked()) void receive(deferred); });
   const refresh = () => { void refreshSubscription().catch(() => {}); };
   const foreground = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
   const token = Notifications.addPushTokenListener(value => { void refreshSubscription(value).catch(() => {}); });
@@ -37,7 +46,7 @@ export function listenForReminders(openComposer: () => void) {
   void receive(Notifications.getLastNotificationResponse());
   refresh();
   return () => {
-    active = false; listener.remove(); token.remove(); foreground.remove();
+    active = false; unsubscribePrivacy(); listener.remove(); token.remove(); foreground.remove();
     Notifications.setNotificationHandler(null);
   };
 }

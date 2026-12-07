@@ -31,7 +31,7 @@ def upgrade():
                     col('slot', sa.String(64), nullable=False), col('scheduled', stamp, nullable=False),
                     col('expires', stamp, nullable=False), col('status', sa.String(24), nullable=False),
                     col('ticket', sa.String(128)), col('binding', sa.String(32)),
-                    col('retry_at', stamp), col('snooze_result', sa.String(80)),
+                    col('claimed_at', stamp), col('retry_at', stamp), col('snooze_result', sa.String(80)),
                     sa.UniqueConstraint('user_id', 'local_date', 'revision', 'slot'))
     for table in ('cb_reminder_devices', 'cb_reminder_points'):
         op.create_index('ix_' + table + '_user_id', table, ['user_id'])
