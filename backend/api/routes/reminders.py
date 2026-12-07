@@ -10,7 +10,9 @@ from api.dependencies import DB, CurrentUser
 from api.routes.welcome import WriteUser
 from models import now, uid
 from models.reminders import ReminderDevice, ReminderSettings
-from schemas.reminders import DeviceInput, RevokeInput, ScheduleInput
+from models.reminders import ReminderPoint
+from schemas.reminders import DeviceInput, RevokeInput, ScheduleInput, SnoozeInput
+from services.reminder_due import snooze
 from services.reminder_state import cancel_pending, get_day, lock_owner
 
 router = APIRouter(prefix='/api/v1/bbtalk/reminders', tags=['Reminders'])
@@ -80,6 +82,19 @@ def register(installation_id: Installation, data: DeviceInput, db: DB, user: Wri
         db.rollback()
         raise HTTPException(409, '设备仍绑定到另一个会话，请先完成解绑') from None
     return {'binding': device.binding}
+
+
+@router.post('/occurrences/{point_id}/snooze')
+def delay(point_id: str, data: SnoozeInput, db: DB, user: WriteUser):
+    pref = db.get(ReminderSettings, user.id)
+    point = db.get(ReminderPoint, point_id)
+    device = db.get(ReminderDevice, pref.receiver) if pref and pref.receiver else None
+    if (not device or not point or point.user_id != user.id or device.binding != data.binding
+            or point.binding != data.binding or point.status not in ('sending', 'accepted', 'confirmed', 'unknown')):
+        raise HTTPException(404)
+    result = snooze(db, pref, point, now())
+    db.commit()
+    return {'result': result}
 
 
 @router.delete('/devices/{installation_id}')
