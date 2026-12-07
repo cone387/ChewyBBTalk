@@ -181,6 +181,9 @@ def create(
         record = BBTalk(user_id=user.id, **values)
         db.add(record)
         db.flush()
+        from services.reminder_state import mark_recorded
+
+        mark_recorded(db, user.id, record.create_time)
         set_tags(db, record, data.tags)
         if key is not None:
             receipt.record_id = record.id
