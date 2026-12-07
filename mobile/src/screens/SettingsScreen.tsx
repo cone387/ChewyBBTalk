@@ -1,7 +1,7 @@
 import { UI } from '../theme/materials';
 import { usePrivacyController } from '../hooks/privacyContext';
 import React, { useState, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Linking } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -59,6 +59,7 @@ const SECTIONS: MenuSection[] = [
 ];
 
 const ROUTES: Record<string, string> = {
+  reminders: 'ReminderSettings',
   account: 'AccountSecurity',
   advanced: 'AdvancedSettings',
   theme: 'ThemeSettings',
@@ -160,7 +161,10 @@ export default function SettingsScreen({ onLogout }: Props) {
           <View key={section.title} style={styles.section}>
             <Text style={[styles.sectionTitle, { color: c.textSecondary }]}>{section.title}</Text>
             <View style={[styles.sectionCard, { backgroundColor: c.cardBg }]}>
-              {section.items.map((item, idx) => renderItem(item, idx === section.items.length - 1))}
+              {section.items.map((item, idx) => renderItem(item, idx === section.items.length - 1 && !(Platform.OS === 'ios' && section.title === '个性化')))}
+              {Platform.OS === 'ios' && section.title === '个性化' && renderItem({
+                key: 'reminders', title: '记录提醒', subtitle: '选一个时段，提醒自己每天记一句', icon: 'notifications-outline', bgColor: c.primary,
+              }, true)}
             </View>
           </View>
         ))}

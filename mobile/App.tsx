@@ -35,6 +35,7 @@ import WelcomeGate from './src/components/WelcomeGate';
 import WelcomeSettingsScreen from './src/screens/WelcomeSettingsScreen';
 import ComposeScreen from './src/screens/ComposeScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import ReminderSettingsScreen from './src/screens/ReminderSettingsScreen';
 import PrivacySettingsScreen from './src/screens/PrivacySettingsScreen';
 import StorageSettingsScreen from './src/screens/StorageSettingsScreen';
 import DataManagementScreen from './src/screens/DataManagementScreen';
@@ -66,6 +67,7 @@ const PrivateOutbox = protectScreen(OutboxScreen);
 // Modal insets must be measured in the presented sheet, not inherited from the full screen.
 const ComposeRoute = (props: React.ComponentProps<typeof ComposeScreen>) => <SafeAreaProvider><ComposeScreen {...props} /></SafeAreaProvider>;
 const PrivateCompose = protectScreen(ComposeRoute, true);
+const PrivateReminderSettings = protectScreen(ReminderSettingsScreen);
 const PrivateProfile = protectScreen(ProfileEditScreen);
 const PrivatePrivacySettings = protectScreen(PrivacySettingsScreen);
 const PrivateStorage = protectScreen(StorageSettingsScreen);
@@ -89,6 +91,14 @@ function ThemedNavigator({ isAuthenticated, onLoginSuccess, onLogout }: {
       checkForUpdates();
     }
   }, [isAuthenticated]);
+
+  const nav = React.useRef<import('@react-navigation/native').NavigationContainerRef<any>>(null);
+  const [navigationReady, setNavigationReady] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !navigationReady || !isAuthenticated) return;
+    const { listenForReminders } = require('./src/services/reminderLifecycle') as typeof import('./src/services/reminderLifecycle');
+    return listenForReminders(() => nav.current?.navigate('Compose'));
+  }, [isAuthenticated, navigationReady]);
 
   const navigationTheme = React.useMemo(() => {
     const base = theme.key === 'dark' ? DarkTheme : DefaultTheme;
@@ -150,7 +160,7 @@ function ThemedNavigator({ isAuthenticated, onLoginSuccess, onLogout }: {
   } as any : undefined;
 
   return (
-    <NavigationContainer linking={linking} theme={navigationTheme}>
+    <NavigationContainer ref={nav} onReady={() => setNavigationReady(true)} linking={linking} theme={navigationTheme}>
       {isAuthenticated && <OutboxSync />}
       {isAuthenticated ? (
         <Stack.Navigator screenOptions={stackScreenOptions}>
@@ -168,6 +178,8 @@ function ThemedNavigator({ isAuthenticated, onLoginSuccess, onLogout }: {
           <Stack.Screen name="AccountSecurity" options={{ title: '账号与安全', ...headerOptions }}>
             {() => <PrivacyBoundary><AccountSecurityScreen onLogout={onLogout} /></PrivacyBoundary>}
           </Stack.Screen>
+          {Platform.OS === 'ios' && <Stack.Screen name="ReminderSettings" component={PrivateReminderSettings}
+            options={{ title: '记录提醒', ...headerOptions }} />}
           <Stack.Screen name="ProfileEdit" component={PrivateProfile}
             options={{ title: '编辑个人信息', ...headerOptions }} />
           <Stack.Screen name="ThemeSettings" component={ThemeSettingsScreen}
@@ -211,6 +223,18 @@ export default function App() {
   useEffect(() => onSessionChange(() => {
     if (!getSession().scope) { setIsAuthenticated(false); setFreshAuthentication(false); void clearWidget('logout'); }
   }), []);
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    let previous = getSession().scope;
+    return onSessionChange(() => {
+      const scope = getSession().scope;
+      if (previous && previous !== scope) {
+        const { retireSubscription } = require('./src/services/reminders') as typeof import('./src/services/reminders');
+        void retireSubscription(previous).catch(() => {});
+      }
+      previous = scope;
+    });
+  }, []);
   const [isReady, setIsReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [freshAuthentication, setFreshAuthentication] = useState(false);
