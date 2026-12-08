@@ -3,6 +3,7 @@ from hmac import compare_digest
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from api.dependencies import DB, CurrentUser
@@ -74,10 +75,30 @@ def revoke(db, device):
 
 @router.put('/devices/{installation_id}')
 def register(installation_id: Installation, data: DeviceInput, db: DB, user: WriteUser):
-    device = db.get(ReminderDevice, installation_id)
     digest = sha256(data.revoke_key.encode()).hexdigest()
+    stale = db.scalar(
+        select(ReminderDevice).where(
+            ReminderDevice.token == data.token, ReminderDevice.id != installation_id
+        )
+    )
+    if stale and stale.user_id != user.id:
+        other = stale.user_id
+        db.rollback()
+        for owner_id in sorted((user.id, other)):
+            lock_owner(db, owner_id)
+        stale = db.scalar(
+            select(ReminderDevice).where(
+                ReminderDevice.token == data.token, ReminderDevice.id != installation_id
+            )
+        )
+        if stale and stale.user_id not in (user.id, other):
+            raise HTTPException(409, '设备仍绑定到另一个会话，请先完成解绑')
+    device = db.get(ReminderDevice, installation_id)
     if device and (device.user_id != user.id or not compare_digest(device.revoke_hash, digest)):
         raise HTTPException(404)
+    if stale:
+        revoke(db, stale)
+        db.flush()
     if not device:
         device = ReminderDevice(id=installation_id, user_id=user.id, revoke_hash=digest)
         db.add(device)

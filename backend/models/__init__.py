@@ -318,6 +318,8 @@ class MigrationArchive(Base):
     payload: Mapped[str] = mapped_column(Text().with_variant(LONGTEXT(), 'mysql'))
 
 
+import models.reminders as _reminders  # noqa: E402, F401
+
 # Preserve every Unicode value even when an older MySQL database defaults to latin1.
 for _table in Base.metadata.tables.values():
     _table.dialect_options['mysql']['charset'] = 'utf8mb4'

@@ -31,3 +31,15 @@ test('saves the daily window and explains ten minute followups before requesting
   await screen.findByText('已保存');
   expect(applySettings).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, start: 540, end: 1260 }), true);
 });
+
+test('second device shows active-elsewhere notice and previews local timezone on takeover', async () => {
+  (loadSettings as jest.Mock).mockResolvedValue({
+    ...defaults, enabled: true, timezone: 'America/New_York', receiver: 'other-phone', thisDevice: false,
+  });
+  const screen = render(<ReminderSettingsScreen />);
+  await screen.findByText('提醒正在其他设备上接收');
+  expect(screen.getByText('时区 · America/New_York')).toBeTruthy();
+  fireEvent.press(screen.getByText('改为在本机接收'));
+  const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  expect(screen.getByText(`时区 · ${localZone}`)).toBeTruthy();
+});

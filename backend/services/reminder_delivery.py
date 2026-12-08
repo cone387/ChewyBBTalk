@@ -14,7 +14,7 @@ from core.config import boolean
 from models import now
 from models.reminders import ReminderDay, ReminderDevice, ReminderPoint, ReminderSettings
 from services.reminder_due import prepare_due
-from services.reminder_state import lock_owner
+from services.reminder_state import cancel_pending, lock_owner
 
 log = logging.getLogger(__name__)
 
@@ -85,8 +85,9 @@ def claim(sessions, owner, stamp):
                 'to': device.token,
                 'title': '要 BB 什么吗？',
                 'body': '小事也行，记一句吧。',
+                'sound': 'default',
                 'ttl': int((point.expires - stamp).total_seconds()),
-                'priority': 'normal',
+                'priority': 'default',
                 'categoryId': 'record-reminder-open'
                 if point.slot.startswith('delay-')
                 else 'record-reminder',
@@ -113,17 +114,36 @@ def save_result(sessions, owner, point_id, result, stamp, *, receipt=False):
             return
         reason = result.get('details', {}).get('error')
         if reason == 'MessageRateExceeded' and not receipt:
+            log.warning('Reminder send rate-limited (%s)', point_id)
             point.status = 'pending'
             point.retry_at = stamp + timedelta(minutes=1)
             return
         point.status = 'unknown' if reason == 'unknown' else 'failed'
+        log.warning(
+            'Reminder %s %s (%s, reason=%s)',
+            'receipt' if receipt else 'send',
+            point.status,
+            point_id,
+            reason or 'unknown',
+        )
         if reason == 'DeviceNotRegistered':
             pref = db.get(ReminderSettings, owner)
-            device = db.get(ReminderDevice, pref.receiver) if pref and pref.receiver else None
-            if device and device.binding == point.binding:
-                pref.enabled = False
-                pref.receiver = None
-                pref.revision += 1
+            device = (
+                db.scalar(
+                    select(ReminderDevice).where(
+                        ReminderDevice.user_id == owner,
+                        ReminderDevice.binding == point.binding,
+                    )
+                )
+                if point.binding
+                else None
+            )
+            if device:
+                if pref and pref.receiver == device.id:
+                    pref.enabled = False
+                    pref.receiver = None
+                    pref.revision += 1
+                    cancel_pending(db, owner)
                 db.delete(device)
 
 
@@ -160,15 +180,18 @@ def run_once(sessions, stamp, client, clock=None):
         try:
             result = client.send(message)
         except HTTPError as error:
+            log.warning('Reminder send HTTP error (%s, status=%s)', point_id, error.code)
             reason = 'MessageRateExceeded' if error.code == 429 else 'unknown'
             result = {'details': {'error': reason}}
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError) as error:
+            log.warning('Reminder send transport error (%s, %s)', point_id, type(error).__name__)
             result = {'details': {'error': 'unknown'}}
         save_result(sessions, owner, point_id, result, current())
     for owner, point_id, ticket in receipts:
         try:
             result = client.receipt(ticket)
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError) as error:
+            log.warning('Reminder receipt error (%s, %s)', point_id, type(error).__name__)
             result = None
         if result:
             save_result(sessions, owner, point_id, result, current(), receipt=True)

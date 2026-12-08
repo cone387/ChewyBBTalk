@@ -60,3 +60,20 @@ def test_settings_and_completion(client, app):
         day = db.scalar(select(ReminderDay))
         assert day.local_date == datetime.now(UTC).date()
         assert day.completed
+
+
+def test_reinstall_same_token_replaces_stale_device_without_409(client, app):
+    from models.reminders import ReminderDevice, ReminderSettings
+
+    assert enable(client).is_success
+    replacement = 'reinstalled-installation-67890'
+    response = client.put(
+        f'{BASE}/devices/{replacement}', json={'token': TOKEN, 'revoke_key': 'b' * 40}
+    )
+    assert response.status_code == 200, response.text
+    with app.state.sessions() as db:
+        assert db.get(ReminderDevice, DEVICE) is None
+        assert db.get(ReminderDevice, replacement).token == TOKEN
+        pref = db.get(ReminderSettings, app.state.owner_id)
+        assert pref.enabled is False
+        assert pref.receiver is None

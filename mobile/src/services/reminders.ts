@@ -16,7 +16,7 @@ export interface ReminderSettings {
   timezone: string; revision: number; receiver: string | null; thisDevice: boolean;
 }
 interface Subscription {
-  scope: string; server: string; id: string; key: string; binding?: string; retired?: boolean;
+  scope: string; server: string; id: string; key: string; binding?: string; token?: string; retired?: boolean;
 }
 async function subscriptions(): Promise<Subscription[]> {
   return JSON.parse(await secureStore().getItemAsync(storeKey) || '[]');
@@ -92,11 +92,14 @@ async function register(explicit: boolean, devicePushToken?: Notifications.Devic
     await persist(rows);
   }
   if (!isCurrentSession(session)) throw new Error('会话已改变');
-  const reply = await apiClient.put<{ binding: string }>(api + '/devices/' + row.id, {
-    token, revoke_key: row.key,
-  });
-  row.binding = reply.binding;
-  await persist(rows);
+  if (explicit || !row.binding || row.token !== token) {
+    const reply = await apiClient.put<{ binding: string }>(api + '/devices/' + row.id, {
+      token, revoke_key: row.key,
+    });
+    row.binding = reply.binding;
+    row.token = token;
+    await persist(rows);
+  }
   return row;
 }
 

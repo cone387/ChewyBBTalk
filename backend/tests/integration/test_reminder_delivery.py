@@ -146,6 +146,8 @@ def test_sends_once_and_stops_after_completion(app):
     run_once(app.state.sessions, clock, client)
     assert len(client.messages) == 1
     assert client.messages[0]['title'] == '要 BB 什么吗？'
+    assert client.messages[0]['priority'] == 'default'
+    assert client.messages[0]['sound'] == 'default'
     from models.reminders import ReminderDay
 
     with app.state.sessions.begin() as db:

@@ -44,6 +44,7 @@ services:
       - EMAIL_USE_TLS=${EMAIL_USE_TLS:-true}
       - EMAIL_USE_SSL=${EMAIL_USE_SSL:-false}
       - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL:-noreply@example.invalid}
+      - RECORD_REMINDERS_ENABLED=${RECORD_REMINDERS_ENABLED:-false}
     expose:
       - "8020"
     volumes:
@@ -64,6 +65,8 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/db/db.sqlite3}
       DATA_DIR: ${DATA_DIR:-/app/data}
+      RECORD_REMINDERS_ENABLED: ${RECORD_REMINDERS_ENABLED:-false}
+      EXPO_PUSH_ACCESS_TOKEN: ${EXPO_PUSH_ACCESS_TOKEN:-}
     volumes:
       - ${HOST_DATA_DIR:-${DATA_DIR:-./data}}:/app/data
     depends_on:

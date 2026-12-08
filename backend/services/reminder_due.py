@@ -79,7 +79,7 @@ def snooze(db, pref, point, stamp):
         or point.slot.startswith('delay-')
     ):
         result = 'expired'
-    elif when >= midnight:
+    elif when + MINUTE > midnight:
         db.execute(update(ReminderPoint).where(*pending).values(status='cancelled'))
         result = 'until-midnight'
     else:

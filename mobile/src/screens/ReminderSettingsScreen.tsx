@@ -70,9 +70,11 @@ export default function ReminderSettingsScreen() {
             style={{ color: c.text, backgroundColor: c.surfaceSecondary, padding: 10, minWidth: 85, borderRadius: 8 }}
             onChangeText={text => setValues(items => items.map((item, i) => i === index ? text : item))} />
         </View>)}
-      <Text style={{ color: c.textSecondary }}>时区 · {settings.receiver ? settings.timezone : Intl.DateTimeFormat().resolvedOptions().timeZone}</Text>
-      {settings.enabled && settings.receiver && !settings.thisDevice &&
-        <Button disabled={busy} title={receive ? '保存后在本机接收' : '改为在本机接收'} onPress={() => setReceive(true)} />}
+      <Text style={{ color: c.textSecondary }}>时区 · {settings.receiver && !receive ? settings.timezone : Intl.DateTimeFormat().resolvedOptions().timeZone}</Text>
+      {settings.enabled && settings.receiver && !settings.thisDevice && <>
+        <Text style={{ color: c.textSecondary }}>提醒正在其他设备上接收</Text>
+        <Button disabled={busy} title={receive ? '保存后在本机接收' : '改为在本机接收'} onPress={() => setReceive(true)} />
+      </>}
       <Button title={busy ? '正在保存…' : '保存'} disabled={busy} onPress={save} />
     </>}
     {!!message && <Text accessibilityLiveRegion="polite" style={{ color: c.text }}>{message}</Text>}
