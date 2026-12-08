@@ -28,6 +28,7 @@ export type SubmissionInput = Pick<QueuedSubmission, 'payload' | 'pendingMedia' 
 const workers = new Map<number, Promise<void>>();
 const activeEntries = new Set<string>();
 const resolvingEntries = new Set<string>();
+let preferredEntryId: string | null = null;
 const operationKey = (session: Session, id: string) => `${session.generation}:${id}`;
 const listeners = new Set<() => void>();
 export function onOutboxChange(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
@@ -100,6 +101,7 @@ export function retrySubmission(id: string, resolvedVersion?: string, session = 
     if (entry.state === 'conflict' && (!resolvedVersion || resolvedVersion !== entry.conflict?.updatedAt)) throw new Error('请先查看并确认最新版本');
     if (resolvedVersion) { entry.expectedUpdatedAt = resolvedVersion; entry.attempted = false; }
     entry.state = 'queued'; entry.paused = false; entry.error = undefined; entry.conflict = undefined;
+    preferredEntryId = id;
   });
 }
 /** Editing is allowed only after a definitive failure, never after an ambiguous network response. */
@@ -181,8 +183,14 @@ function matchesRecord(entry: QueuedSubmission, record: BBTalk) {
     Object.entries(p.context || {}).every(([key, value]) => key === 'source' || JSON.stringify(record.context?.[key]) === JSON.stringify(value)) &&
     (!!p.context?.location === !!record.context?.location);
 }
-async function run(session: Session, canRun: () => boolean) {
-  for (let entry of await listOutbox(session)) {
+async function run(session: Session, canRun: () => boolean, priorityId?: string) {
+  const targetId = priorityId || preferredEntryId;
+  preferredEntryId = null;
+  const entries = await listOutbox(session);
+  const ordered = targetId
+    ? [...entries.filter(item => item.id === targetId), ...entries.filter(item => item.id !== targetId)]
+    : entries;
+  for (let entry of ordered) {
     if (!isCurrentSession(session) || !canRun()) return;
     const key = operationKey(session, entry.id);
     if (!['queued', 'syncing'].includes(entry.state) || entry.paused || resolvingEntries.has(key)) continue;
@@ -234,11 +242,11 @@ async function run(session: Session, canRun: () => boolean) {
     } finally { activeEntries.delete(key); }
   }
 }
-export function drainOutbox(session = getSession(), canRun: () => boolean = () => true): Promise<void> {
+export function drainOutbox(session = getSession(), canRun: () => boolean = () => true, priorityId?: string): Promise<void> {
   if (!session.scope || !isCurrentSession(session) || !canRun()) return Promise.resolve();
   const existing = workers.get(session.generation);
   if (existing) return existing;
-  const work = run(session, canRun).finally(() => { if (workers.get(session.generation) === work) workers.delete(session.generation); });
+  const work = run(session, canRun, priorityId).finally(() => { if (workers.get(session.generation) === work) workers.delete(session.generation); });
   workers.set(session.generation, work);
   return work;
 }

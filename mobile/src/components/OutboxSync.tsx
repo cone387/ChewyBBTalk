@@ -31,13 +31,18 @@ export default function OutboxSync() {
     const web = Platform.OS === 'web' && typeof window !== 'undefined';
     // Some browsers expose navigator.connection but emit only window online/offline events.
     if (web) { window.addEventListener('online', webConnectivity); window.addEventListener('offline', webConnectivity); }
+    const syncConnectivity = () => {
+      if (web) { connectivityChanged(navigator.onLine); return; }
+      void NetInfo.fetch?.().then(state => connectivityChanged(state.isConnected !== false)).catch(() => {});
+    };
     const network = NetInfo.addEventListener(state => {
       connectivityChanged(web ? navigator.onLine : state.isConnected !== false);
     });
-    const app = AppState.addEventListener('change', state => { if (state === 'active') kick(true); });
+    const app = AppState.addEventListener('change', state => { if (state === 'active') { syncConnectivity(); kick(true); } });
     const queue = onOutboxChange(kick);
     const session = onSessionChange(() => kick(true));
     const timer = setInterval(kick, 30000);
+    syncConnectivity();
     kick();
     return () => {
       active = false; network(); app.remove(); queue(); session(); clearInterval(timer);

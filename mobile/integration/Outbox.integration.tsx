@@ -87,3 +87,19 @@ test('conflict screen preserves both versions and only overwrites after confirma
   expect(screen.queryByText(wire.content)).toBeNull();
   expect(screen.getByText('同步记录已锁定')).toBeTruthy();
 });
+
+test('manual retry prioritizes the selected entry even if connectivity state is stale offline or an older entry fails', async () => {
+  await enqueueSubmission({ ...input(), sourceDraftKey: `compose_draft:${getSession().scope}:locked:older`, payload: { ...input().payload, content: '旧的失败项' } });
+  const newer = await enqueueSubmission({ ...input(), sourceDraftKey: `compose_draft:${getSession().scope}:locked:newer`, payload: { ...input().payload, content: '新的纯文本记录' } });
+  (apiClient.post as jest.Mock).mockImplementation(async (_url: string, body: any) => {
+    if (body.content === '旧的失败项') throw new Error('网络连接失败');
+    return { ...wire, uid: 'new-record', content: body.content };
+  });
+  updateSyncConnectivity(false);
+  const screen = render(<OutboxScreen />);
+  await screen.findByText('新的纯文本记录');
+  fireEvent.press(screen.getAllByText('重试同步')[0]);
+  await screen.findByText('已保存到服务器');
+  const entries = await listOutbox();
+  expect(entries.find(item => item.id === newer.id)?.state).toBe('synced');
+});

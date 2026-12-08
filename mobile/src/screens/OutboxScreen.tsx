@@ -56,8 +56,22 @@ export default function OutboxScreen() {
   const retry = async (entry: QueuedSubmission, version?: string) => {
     if (historyIsLocked() || resolvingRef.current) return;
     const session = getSession();
-    try { await retrySubmission(entry.id, version, session); await drainOutbox(session, () => isSyncOnline()); }
-    catch (e: any) { if (isCurrentSession(session)) setError(e.message || '重试失败，内容仍保留在本机'); }
+    setMessage('正在同步…');
+    try {
+      await retrySubmission(entry.id, version, session);
+      await drainOutbox(session, () => true, entry.id);
+      if (!isCurrentSession(session)) return;
+      const updated = (await listOutbox(session)).find(item => item.id === entry.id);
+      if (!updated || updated.state === 'synced') setMessage('');
+      else if (updated.state === 'conflict') setMessage('存在编辑冲突，请先比较后处理');
+      else setMessage(updated.error ? `同步未完成：${updated.error}` : '同步未完成，请检查网络后重试');
+    } catch (e: any) {
+      if (isCurrentSession(session)) {
+        const reason = e?.message || '重试失败，内容仍保留在本机';
+        setError(reason);
+        setMessage(`同步失败：${reason}`);
+      }
+    }
   };
   const edit = async (entry: QueuedSubmission) => {
     const session = getSession();
