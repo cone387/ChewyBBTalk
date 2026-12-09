@@ -1,7 +1,7 @@
 jest.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 jest.mock('expo-file-system/legacy', () => ({
   documentDirectory: 'file:///documents/', makeDirectoryAsync: jest.fn(), copyAsync: jest.fn(),
-  readDirectoryAsync: jest.fn(), deleteAsync: jest.fn(),
+  readDirectoryAsync: jest.fn(), deleteAsync: jest.fn(), getInfoAsync: jest.fn(),
 }));
 jest.mock('@react-native-async-storage/async-storage', () => ({ getAllKeys: jest.fn(), multiGet: jest.fn(), multiRemove: jest.fn() }));
 jest.mock('../../src/services/drafts', () => ({ waitForDraftWrites: jest.fn() }));
@@ -160,4 +160,12 @@ it('does not upload a retained web draft after account changes during blob loadi
   global.fetch = jest.fn().mockResolvedValue({ blob: async () => { clearSession(); return new Blob(['file']); } });
   await expect(uploadRetainedMedia({ id: 'id', uri: 'data:retained', name: 'photo.jpg', mime: 'image/jpeg' }, old)).rejects.toThrow('账号已切换');
   expect(attachmentApi.uploadFile).not.toHaveBeenCalled();
+});
+
+it('fails fast with local_file_missing when a native retained file no longer exists', async () => {
+  (FS.getInfoAsync as jest.Mock).mockResolvedValue({ exists: false });
+  await expect(
+    uploadRetainedMedia({ id: '1', uri: 'file:///missing.mp4', name: 'missing.mp4', mime: 'video/mp4' }, getSession()),
+  ).rejects.toMatchObject({ code: 'local_file_missing', retryable: false });
+  expect(attachmentApi.upload).not.toHaveBeenCalled();
 });

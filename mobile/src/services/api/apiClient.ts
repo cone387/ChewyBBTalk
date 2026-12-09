@@ -126,19 +126,21 @@ class ApiClient {
     return this.request<T>(url, { method: 'GET', ...options });
   }
 
-  async post<T>(endpoint: string, data?: any, headers?: Record<string, string>): Promise<T> {
+  async post<T>(endpoint: string, data?: any, headers?: Record<string, string>, options?: { signal?: AbortSignal }): Promise<T> {
     return this.request<T>(endpoint, {
       method: 'POST',
       headers,
       body: data ? JSON.stringify(data) : undefined,
+      ...(options?.signal ? { signal: options.signal } : {}),
     });
   }
 
-  async patch<T>(endpoint: string, data?: any, headers?: Record<string, string>): Promise<T> {
+  async patch<T>(endpoint: string, data?: any, headers?: Record<string, string>, options?: { signal?: AbortSignal }): Promise<T> {
     return this.request<T>(endpoint, {
       method: 'PATCH',
       headers,
       body: data ? JSON.stringify(data) : undefined,
+      ...(options?.signal ? { signal: options.signal } : {}),
     });
   }
 

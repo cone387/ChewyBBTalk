@@ -73,8 +73,9 @@ export function transformBBTalk(data: any): BBTalk {
 }
 
 export const bbtalkApi = {
-  async getBBTalk(uid: string): Promise<BBTalk> {
-    return transformBBTalk(await apiClient.get<any>(`/api/v1/bbtalk/${encodeURIComponent(uid)}`));
+  async getBBTalk(uid: string, options?: { signal?: AbortSignal }): Promise<BBTalk> {
+    const endpoint = `/api/v1/bbtalk/${encodeURIComponent(uid)}`;
+    return transformBBTalk(await (options?.signal ? apiClient.get<any>(endpoint, undefined, options) : apiClient.get<any>(endpoint)));
   },
   async getBBTalks(params?: {
     page?: number;
@@ -102,7 +103,7 @@ export const bbtalkApi = {
     attachments?: Attachment[];
     visibility?: 'public' | 'private';
     context?: Record<string, any>;
-  }): Promise<BBTalk> {
+  }, options?: { signal?: AbortSignal }): Promise<BBTalk> {
     const payload: any = {
       content: data.content,
       tags: data.tags?.length ? data.tags : undefined,
@@ -121,11 +122,14 @@ export const bbtalkApi = {
     }
     if (data.visibility) payload.visibility = data.visibility === 'public' ? 'public' : 'private';
 
-    const response = await apiClient.post<any>('/api/v1/bbtalk', payload, data.submissionKey ? { 'Idempotency-Key': data.submissionKey } : undefined);
+    const headers = data.submissionKey ? { 'Idempotency-Key': data.submissionKey } : undefined;
+    const response = await (options?.signal
+      ? apiClient.post<any>('/api/v1/bbtalk', payload, headers, options)
+      : apiClient.post<any>('/api/v1/bbtalk', payload, headers));
     return transformBBTalk(response);
   },
 
-  async updateBBTalk(uid: string, bbtalk: Partial<BBTalk>, expectedUpdatedAt?: string): Promise<BBTalk> {
+  async updateBBTalk(uid: string, bbtalk: Partial<BBTalk>, expectedUpdatedAt?: string, options?: { signal?: AbortSignal }): Promise<BBTalk> {
     const payload: any = {};
     if (bbtalk.content !== undefined) payload.content = bbtalk.content;
     if (bbtalk.context !== undefined) payload.context = bbtalk.context;
@@ -138,7 +142,10 @@ export const bbtalkApi = {
         file_size: a.fileSize, mime_type: a.mimeType,
       }));
     }
-    const data = await apiClient.patch<any>(`/api/v1/bbtalk/${uid}`, payload, expectedUpdatedAt ? { 'If-Match': expectedUpdatedAt } : undefined);
+    const headers = expectedUpdatedAt ? { 'If-Match': expectedUpdatedAt } : undefined;
+    const data = await (options?.signal
+      ? apiClient.patch<any>(`/api/v1/bbtalk/${uid}`, payload, headers, options)
+      : apiClient.patch<any>(`/api/v1/bbtalk/${uid}`, payload, headers));
     return transformBBTalk(data);
   },
 

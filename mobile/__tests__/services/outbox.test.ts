@@ -1,5 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { enqueueSubmission, listOutbox, drainOutbox, retrySubmission, resolveSubmission } from '../../src/services/outbox';
+import {
+  enqueueSubmission,
+  listOutbox,
+  drainOutbox,
+  retrySubmission,
+  resolveSubmission,
+  cancelSubmission,
+  discardSubmission,
+  reviseSubmission,
+  MAX_AUTO_ATTEMPTS,
+} from '../../src/services/outbox';
 import { setSession, clearSession, getSession } from '../../src/services/session';
 import { bbtalkApi } from '../../src/services/api/bbtalkApi';
 import { uploadRetainedMedia } from '../../src/services/pendingMedia';
@@ -235,4 +245,212 @@ test('successful receipts release retained draft data and bound history without 
   expect(entries.filter(entry => entry.state === 'synced')).toHaveLength(20);
   expect(entries.find(entry => entry.id === 'still-pending')?.state).toBe('queued');
   expect(JSON.stringify(entries)).not.toContain('data:large-original');
+});
+
+test('stuck video upload does not block concurrent sync of a newer text record', async () => {
+  let resolveVideo!: (value: any) => void;
+  (uploadRetainedMedia as jest.Mock).mockImplementationOnce(
+    () => new Promise(resolve => { resolveVideo = resolve; }),
+  );
+  (bbtalkApi.createBBTalk as jest.Mock).mockImplementation(async (payload: any) => ({
+    ...record,
+    id: payload.submissionKey,
+    content: payload.content,
+  }));
+
+  const videoEntry = await enqueueSubmission({
+    ...input(),
+    id: 'video_entry',
+    payload: { content: '大视频记录', visibility: 'private', tags: [], attachments: [] },
+    pendingMedia: [{ id: 'vid1', uri: 'file:///vid.mp4', name: 'vid.mp4', mime: 'video/mp4', size: 12 * 1024 * 1024 }],
+  });
+
+  const videoRun = drainOutbox();
+  // Wait a tick for video upload to enter syncing state
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect((await listOutbox()).find(item => item.id === videoEntry.id)?.state).toBe('syncing');
+
+  // User creates a new text record while the video is still stuck uploading
+  await enqueueSubmission({
+    ...input(),
+    id: 'text_entry',
+    payload: { content: '普通文字记录', visibility: 'private', tags: [], attachments: [] },
+    pendingMedia: [],
+  });
+  await drainOutbox();
+
+  const midState = await listOutbox();
+  expect(midState.find(item => item.id === 'text_entry')?.state).toBe('synced');
+  expect(midState.find(item => item.id === 'video_entry')?.state).toBe('syncing');
+
+  resolveVideo({ uid: 'vid-att', type: 'video', url: '/vid' });
+  await videoRun;
+  expect((await listOutbox()).find(item => item.id === 'video_entry')?.state).toBe('synced');
+});
+
+test('edits to the same recordId stay strictly sequential while distinct records run in parallel', async () => {
+  const order: string[] = [];
+  let releaseFirst!: () => void;
+  (bbtalkApi.updateBBTalk as jest.Mock)
+    .mockImplementationOnce(
+      () => new Promise(resolve => {
+        order.push('edit1-start');
+        releaseFirst = () => {
+          order.push('edit1-end');
+          resolve({ ...record, content: '第一次修改', updatedAt: 'v2' });
+        };
+      }),
+    )
+    .mockImplementationOnce(async () => {
+      order.push('edit2-start');
+      return { ...record, content: '第二次修改', updatedAt: 'v3' };
+    });
+
+  await enqueueSubmission({
+    ...input(),
+    id: 'edit_1',
+    recordId: 'same_record',
+    expectedUpdatedAt: 'v1',
+    payload: { content: '第一次修改', visibility: 'private', tags: [], attachments: [] },
+  });
+  await enqueueSubmission({
+    ...input(),
+    id: 'edit_2',
+    recordId: 'same_record',
+    expectedUpdatedAt: 'v2',
+    payload: { content: '第二次修改', visibility: 'private', tags: [], attachments: [] },
+  });
+
+  const run = drainOutbox();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(order).toEqual(['edit1-start']);
+  releaseFirst();
+  await run;
+  expect(order).toEqual(['edit1-start', 'edit1-end', 'edit2-start']);
+});
+
+test('multiple attachments within one entry upload concurrently and persist atomically', async () => {
+  const started: string[] = [];
+  const resolvers: Record<string, (v: any) => void> = {};
+  (uploadRetainedMedia as jest.Mock).mockImplementation(
+    (media: any) => new Promise(resolve => {
+      started.push(media.id);
+      resolvers[media.id] = resolve;
+    }),
+  );
+  (bbtalkApi.createBBTalk as jest.Mock).mockResolvedValueOnce(record);
+
+  await enqueueSubmission({
+    ...input(),
+    id: 'multi_att',
+    pendingMedia: [
+      { id: 'm1', uri: 'file:///1.jpg', name: '1.jpg', mime: 'image/jpeg', size: 1024 },
+      { id: 'm2', uri: 'file:///2.jpg', name: '2.jpg', mime: 'image/jpeg', size: 1024 },
+    ],
+  });
+
+  const run = drainOutbox();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(started).toEqual(['m1', 'm2']);
+  // Finish m2 before m1 to prove atomic removal by media.id
+  resolvers.m2({ uid: 'u2', type: 'image', url: '/2' });
+  resolvers.m1({ uid: 'u1', type: 'image', url: '/1' });
+  await run;
+
+  const done = (await listOutbox())[0];
+  expect(done.state).toBe('synced');
+  const sentAttachments = (bbtalkApi.createBBTalk as jest.Mock).mock.calls[0][0].attachments;
+  expect(sentAttachments.map((a: any) => a.uid).sort()).toEqual(['u1', 'u2']);
+});
+
+test('retryable failure on entry 1 does not block entry 2 and transitions to failed after max attempts', async () => {
+  (uploadRetainedMedia as jest.Mock).mockRejectedValue(new Error('上传超时（180秒）'));
+  (bbtalkApi.createBBTalk as jest.Mock).mockResolvedValue(record);
+
+  await enqueueSubmission({
+    ...input(),
+    id: 'bad_video',
+    pendingMedia: [{ id: 'v', uri: 'file:///v.mp4', name: 'v.mp4', mime: 'video/mp4', size: 9 * 1024 * 1024 }],
+  });
+  await enqueueSubmission({
+    ...input(),
+    id: 'good_text',
+    pendingMedia: [],
+  });
+
+  await drainOutbox();
+  let items = await listOutbox();
+  expect(items.find(i => i.id === 'good_text')?.state).toBe('synced');
+  expect(items.find(i => i.id === 'bad_video')).toMatchObject({
+    state: 'queued',
+    attempts: 1,
+    lastError: '上传超时（180秒）',
+  });
+  expect(items.find(i => i.id === 'bad_video')?.nextRetryAt).toBeTruthy();
+
+  // Respecting backoff skips bad_video while nextRetryAt is in the future
+  const callsBefore = (uploadRetainedMedia as jest.Mock).mock.calls.length;
+  await drainOutbox(getSession(), () => true, { respectBackoff: true });
+  expect((uploadRetainedMedia as jest.Mock).mock.calls.length).toBe(callsBefore);
+
+  // Reach MAX_AUTO_ATTEMPTS -> transitions to failed
+  for (let i = 1; i < MAX_AUTO_ATTEMPTS; i++) {
+    await drainOutbox();
+  }
+  items = await listOutbox();
+  expect(items.find(i => i.id === 'bad_video')).toMatchObject({
+    state: 'failed',
+    attempts: MAX_AUTO_ATTEMPTS,
+    lastError: '上传超时（180秒）',
+  });
+});
+
+test('local_file_missing error fails immediately without retry', async () => {
+  (uploadRetainedMedia as jest.Mock).mockRejectedValueOnce(
+    Object.assign(new Error('本机附件文件已丢失'), { code: 'local_file_missing', retryable: false }),
+  );
+  await enqueueSubmission({
+    ...input(),
+    id: 'missing_media',
+    pendingMedia: [{ id: 'm', uri: 'file:///gone.mp4', name: 'gone.mp4', mime: 'video/mp4' }],
+  });
+  await drainOutbox();
+  expect((await listOutbox())[0]).toMatchObject({
+    state: 'failed',
+    attempts: 1,
+    lastError: '本机附件文件已丢失',
+  });
+});
+
+test('cancelSubmission aborts only the target syncing entry and allows revise or discard', async () => {
+  let receivedSignal: AbortSignal | undefined;
+  (uploadRetainedMedia as jest.Mock).mockImplementationOnce(
+    (_media: any, _session: any, signal?: AbortSignal) =>
+      new Promise((_resolve, reject) => {
+        receivedSignal = signal;
+        signal?.addEventListener('abort', () => reject(Object.assign(new Error('请求已取消'), { name: 'AbortError' })));
+      }),
+  );
+  (bbtalkApi.createBBTalk as jest.Mock).mockResolvedValue(record);
+
+  await enqueueSubmission({
+    ...input(),
+    id: 'cancellable',
+    pendingMedia: [{ id: 'v', uri: 'file:///v.mp4', name: 'v.mp4', mime: 'video/mp4' }],
+  });
+  const run = drainOutbox();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(receivedSignal?.aborted).toBe(false);
+
+  await cancelSubmission('cancellable');
+  await run;
+  expect(receivedSignal?.aborted).toBe(true);
+  expect((await listOutbox())[0]).toMatchObject({ state: 'failed' });
+
+  // Revise works and resets attempts
+  await reviseSubmission('cancellable', { ...input(), pendingMedia: [] });
+  expect((await listOutbox())[0]).toMatchObject({ state: 'queued', attempts: 0, pendingMedia: [] });
+
+  await discardSubmission('cancellable');
+  expect(await listOutbox()).toEqual([]);
 });

@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { getAccessToken, refreshAccessToken } from '../../src/services/auth';
 import { getApiBaseUrl } from '../../src/config';
 import { setSession, clearSession } from '../../src/services/session';
-import { attachmentApi } from '../../src/services/api/mediaApi';
+import { attachmentApi, uploadTimeoutForMedia } from '../../src/services/api/mediaApi';
 const originalFetch = global.fetch, originalForm = global.FormData;
 const fetchMock = jest.fn();
 class UploadForm {
@@ -129,4 +129,18 @@ it('preserves a signed object-storage preview returned by upload', async () => {
   const signed = 'https://bucket.example/photo.jpg?signature=abc%2B123&expires=123';
   fetchMock.mockResolvedValue(response({ uid: 'remote', preview_url: signed }));
   expect((await attachmentApi.uploadFile(new File(['file'], 'file'))).url).toBe(signed);
+});
+
+it('uses 180s timeout for video or large attachments and honors external AbortSignal', async () => {
+  expect(uploadTimeoutForMedia('image/jpeg', 1024)).toBe(60_000);
+  expect(uploadTimeoutForMedia('video/mp4', 1024)).toBe(180_000);
+  expect(uploadTimeoutForMedia('application/octet-stream', 6 * 1024 * 1024)).toBe(180_000);
+
+  fetchMock.mockImplementation((_url, options) => new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => reject(Object.assign(new Error(), { name: 'AbortError' })))));
+  const controller = new AbortController();
+  const pending = attachmentApi.upload('file:///clip.mp4', 'clip.mp4', 'video/mp4', { signal: controller.signal });
+  const assertion = expect(pending).rejects.toThrow('请求已取消');
+  controller.abort();
+  await assertion;
+  expect(jest.getTimerCount()).toBe(0);
 });

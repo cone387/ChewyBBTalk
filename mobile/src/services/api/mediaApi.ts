@@ -52,17 +52,28 @@ function transformAttachment(data: any): Attachment {
   };
 }
 
+const STANDARD_UPLOAD_TIMEOUT_MS = 60_000;
+const HEAVY_UPLOAD_TIMEOUT_MS = 180_000;
+const HEAVY_UPLOAD_SIZE_BYTES = 5 * 1024 * 1024;
+
+export function uploadTimeoutForMedia(mimeType: string, size?: number): number {
+  if (mimeType.startsWith('video/') || (typeof size === 'number' && size > HEAVY_UPLOAD_SIZE_BYTES)) {
+    return HEAVY_UPLOAD_TIMEOUT_MS;
+  }
+  return STANDARD_UPLOAD_TIMEOUT_MS;
+}
+
 export const attachmentApi = {
-  async upload(uri: string, fileName: string, mimeType: string): Promise<Attachment> {
+  async upload(uri: string, fileName: string, mimeType: string, options?: { signal?: AbortSignal; size?: number }): Promise<Attachment> {
     const operation = createFileRequest();
     // Web 平台：RN 风格的 { uri, name, type } 对象不被浏览器 FormData 识别，
     // 会被 toString() 成 "[object Object]"。需要先 fetch 成 Blob 再用 File 包装。
     if (Platform.OS === 'web') {
-      const resp = await fetch(uri);
+      const resp = await fetch(uri, options?.signal ? { signal: options.signal } : undefined);
       const blob = await resp.blob();
       operation.assertCurrent();
       const file = new File([blob], fileName, { type: mimeType || blob.type });
-      return this.uploadFile(file);
+      return this.uploadFile(file, { signal: options?.signal, size: options?.size ?? blob.size });
     }
 
     const formData = new FormData();
@@ -74,21 +85,35 @@ export const attachmentApi = {
     } as any);
     formData.append('is_public', 'false');
 
-    const data = await operation.request('/api/v1/attachments/files', { method: 'POST', body: formData },
-      response => response.json(), 60_000, '上传失败', '上传超时，附件仍保留，请先核对结果再重试');
+    const timeoutMs = uploadTimeoutForMedia(mimeType, options?.size);
+    const data = await operation.request(
+      '/api/v1/attachments/files',
+      { method: 'POST', body: formData, ...(options?.signal ? { signal: options.signal } : {}) },
+      response => response.json(),
+      timeoutMs,
+      '上传失败',
+      `上传超时（${Math.round(timeoutMs / 1000)}秒），附件仍保留，请检查网络或文件大小后重试`
+    );
     operation.assertCurrent();
     return transformAttachment(data);
   },
 
   /** Web-only: upload a File/Blob object directly */
-  async uploadFile(file: File): Promise<Attachment> {
+  async uploadFile(file: File, options?: { signal?: AbortSignal; size?: number }): Promise<Attachment> {
     const operation = createFileRequest();
     const formData = new FormData();
     formData.append('file', file, file.name || 'upload');
     formData.append('is_public', 'false');
 
-    const data = await operation.request('/api/v1/attachments/files', { method: 'POST', body: formData },
-      response => response.json(), 60_000, '上传失败', '上传超时，附件仍保留，请先核对结果再重试');
+    const timeoutMs = uploadTimeoutForMedia(file.type || '', options?.size ?? file.size);
+    const data = await operation.request(
+      '/api/v1/attachments/files',
+      { method: 'POST', body: formData, ...(options?.signal ? { signal: options.signal } : {}) },
+      response => response.json(),
+      timeoutMs,
+      '上传失败',
+      `上传超时（${Math.round(timeoutMs / 1000)}秒），附件仍保留，请检查网络或文件大小后重试`
+    );
     operation.assertCurrent();
     return transformAttachment(data);
   },

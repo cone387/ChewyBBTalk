@@ -103,3 +103,26 @@ test('manual retry prioritizes the selected entry even if connectivity state is 
   const entries = await listOutbox();
   expect(entries.find(item => item.id === newer.id)?.state).toBe('synced');
 });
+
+test('outbox screen exposes lastError, attachment size, stop sync, edit queued, and discard controls', async () => {
+  const entry = await enqueueSubmission({
+    ...input(),
+    id: 'stuck_video',
+    pendingMedia: [{ id: 'v1', uri: 'file:///clip.mp4', name: 'clip.mp4', mime: 'video/mp4', size: 12 * 1024 * 1024 }],
+  });
+  await AsyncStorage.setItem(
+    `outbox:${getSession().scope}`,
+    JSON.stringify([{ ...entry, state: 'queued', attempts: 1, lastError: '上传超时（180秒）', error: '上传超时（180秒）' }]),
+  );
+
+  const screen = render(<OutboxScreen />);
+  await screen.findByText(/clip\.mp4 \(12\.0 MB\)/);
+  expect(screen.getByText('上传超时（180秒）')).toBeTruthy();
+  expect(screen.getByText('立即重试')).toBeTruthy();
+  expect(screen.getByText('修改记录')).toBeTruthy();
+
+  fireEvent.press(screen.getByText('放弃删除'));
+  expect(xConfirm).toHaveBeenCalled();
+  await act(async () => { (xConfirm as jest.Mock).mock.calls[0][2](); });
+  await screen.findByText('没有待同步记录');
+});

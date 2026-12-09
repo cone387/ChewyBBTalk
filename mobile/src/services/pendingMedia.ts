@@ -6,15 +6,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { waitForDraftWrites } from './drafts';
 import { waitForOutboxWrites } from './outboxWrites';
 
-export interface PendingMedia { id: string; uri: string; name: string; mime: string; error?: string; }
+export interface PendingMedia { id: string; uri: string; name: string; mime: string; size?: number; error?: string; }
 
 export async function retainMedia(uri: string, name: string, mime: string, session: Session): Promise<PendingMedia> {
   if (!session.scope || !isCurrentSession(session)) throw new Error('请重新登录后添加附件');
   const id = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
   let retained: string;
+  let size: number | undefined;
   if (Platform.OS === 'web') {
     const blob = await (await fetch(uri)).blob();
     if (blob.size > 8 * 1024 * 1024) throw new Error('网页预览暂支持 8MB 内的草稿附件，请使用原生 App 添加大文件');
+    size = blob.size;
     retained = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
@@ -26,17 +28,40 @@ export async function retainMedia(uri: string, name: string, mime: string, sessi
     await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
     retained = `${directory}${id}.${name.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '') || 'bin'}`;
     await FileSystem.copyAsync({ from: uri, to: retained });
+    try {
+      const info = await FileSystem.getInfoAsync(retained);
+      if (info.exists && typeof (info as any).size === 'number') size = (info as any).size;
+    } catch { /* File size is advisory; copy already succeeded. */ }
   }
   if (!isCurrentSession(session)) throw new Error('账号已切换');
-  return { id, uri: retained, name, mime };
+  return size !== undefined ? { id, uri: retained, name, mime, size } : { id, uri: retained, name, mime };
 }
 
-export async function uploadRetainedMedia(media: PendingMedia, session: Session) {
+export async function uploadRetainedMedia(media: PendingMedia, session: Session, signal?: AbortSignal) {
   if (!isCurrentSession(session)) throw new Error('账号已切换');
   if (Platform.OS === 'web') {
     const blob = await (await fetch(media.uri)).blob();
     if (!isCurrentSession(session)) throw new Error('账号已切换');
-    return attachmentApi.uploadFile(new File([blob], media.name, { type: media.mime }));
+    return attachmentApi.uploadFile(new File([blob], media.name, { type: media.mime }), { signal, size: media.size ?? blob.size });
+  }
+  let size = media.size;
+  if (typeof FileSystem.getInfoAsync === 'function' && /^file:\/\//.test(media.uri)) {
+    let info: any;
+    try {
+      info = await FileSystem.getInfoAsync(media.uri);
+    } catch {
+      info = null;
+    }
+    if (info && info.exists === false) {
+      throw Object.assign(new Error(`本机附件文件已丢失（${media.name}），请修改记录并重新选择或移除该附件`), {
+        code: 'local_file_missing',
+        retryable: false,
+      });
+    }
+    if (info && typeof info.size === 'number') size = info.size;
+  }
+  if (signal !== undefined || size !== undefined) {
+    return attachmentApi.upload(media.uri, media.name, media.mime, { signal, size });
   }
   return attachmentApi.upload(media.uri, media.name, media.mime);
 }
