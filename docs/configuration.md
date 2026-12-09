@@ -33,7 +33,28 @@ cp .env.example .env
 
 ## 前端配置与私密配置
 
-上传和导入同时受后端字节数限制与 `NGINX_CLIENT_MAX_BODY_SIZE` 限制。后者默认 `513M`，给默认 512 MiB 导入预留表单开销；支持整数以及 K/M/G 单位。全局 S3 的访问密钥、私钥和桶名同时配置后生效，账号在存储设置中选择的配置优先。
+上传和导入同时受后端字节数限制与 `NGINX_CLIENT_MAX_BODY_SIZE` 限制。后者默认 `513M`，给默认 512 MiB 导入预留表单开销；支持整数以及 K/M/G 单位。单文件默认上限 `ATTACHMENT_MAX_FILE_SIZE=10485760`（10 MiB）；如果经常通过移动端上传手机视频，建议按需调大至 `52428800`（50 MiB）或 `104857600`（100 MiB），并确保反向代理请求体与超时同步放宽。全局 S3 的访问密钥、私钥和桶名同时配置后生效，账号在存储设置中选择的配置优先。
+
+## 多用户与官方托管安全配置（路线 A）
+
+以下环境变量集中在根 `.env` 控制，默认保持与现有单用户自托管部署兼容：
+
+- `ALLOW_SVG_UPLOAD`（默认 `false`）：默认拒绝新上传 `.svg`；历史 `.svg` 附件访问时强制 `attachment` 下载并附带 `Content-Security-Policy: sandbox`。
+- `S3_ALLOW_PRIVATE_ENDPOINTS` / `S3_ALLOW_HTTP_ENDPOINT`（默认均为 `false`）：校验用户级 S3 Endpoint 协议及 DNS 解析结果，阻断回环、私网、链路本地和云元数据 IP（SSRF 防护）。自托管连接局域网 HTTP MinIO 时可显式设为 `true`。
+- `USER_CUSTOM_S3_ENABLED`（默认 `true`）：托管实例设为 `false` 时，禁止普通用户新增、编辑或测试自定义 S3 配置（不影响已有附件读取）。
+- `PUBLIC_FEED_ENABLED`（默认 `true`）：托管实例设为 `false` 时，关闭 `/api/v1/bbtalk/public*` 跨用户公开流与未登录附件枚举。无论是否开启，公开记录均会剥离 `context.device` 中的 `ip` 与 `ua`。
+- `USER_STORAGE_QUOTA_BYTES`（默认 `0`，不限制）：按账号累计附件体积限制上传和导入，超限时返回 HTTP 413（`storage_quota_exceeded`）。
+
+官方托管实例推荐在根 `.env` 中追加：
+
+```dotenv
+PUBLIC_FEED_ENABLED=false
+ALLOW_SVG_UPLOAD=false
+S3_ALLOW_PRIVATE_ENDPOINTS=false
+S3_ALLOW_HTTP_ENDPOINT=false
+USER_STORAGE_QUOTA_BYTES=1073741824
+ATTACHMENT_MAX_FILE_SIZE=52428800
+```
 
 页面先读取 `/api/public-config`，再执行前端应用。接口禁用缓存，并且只公开以下六项：
 

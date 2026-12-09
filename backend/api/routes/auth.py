@@ -42,8 +42,11 @@ from schemas.users import UserPatch
 from services.accounts import (
     change_password,
     delete_user,
+    execute_user_cleanup,
+    prepare_user_cleanup,
     user_data,
     valid_redirect,
+    validate_password_strength,
 )
 from services.security import (
     claim_refresh,
@@ -92,12 +95,14 @@ def register(data: RegisterInput, request: Request, db: DB):
     limit(request, 'register', config.registration_rate)
     if not config.registration_enabled:
         fail(403, '当前服务未开放注册，请联系管理员', code='registration_disabled')
-    if not data.username.strip() or not data.password:
+    username = data.username.strip()
+    if not username or not data.password:
         fail(400, '用户名和密码不能为空')
+    validate_password_strength(data.password, username)
     try:
         user = create_user(
             db,
-            data.username.strip(),
+            username,
             data.password,
             email=data.email.strip(),
             display_name=data.display_name.strip(),
@@ -199,11 +204,13 @@ def edit_me(data: UserPatch, db: DB, user: CurrentUser):
 
 
 @router.post('/user/delete-account', response_model=MessageOutput)
-def delete_account(data: DeleteAccountInput, db: DB, user: CurrentUser):
+def delete_account(data: DeleteAccountInput, request: Request, db: DB, user: CurrentUser):
     if not password_user(db, user.username, data.password):
         fail(400, '密码错误，请重新输入')
+    cleanup_plan = prepare_user_cleanup(db, user, request.app.state.settings)
     delete_user(db, user)
     db.commit()
+    execute_user_cleanup(cleanup_plan)
     return {'message': '账号已成功删除'}
 
 

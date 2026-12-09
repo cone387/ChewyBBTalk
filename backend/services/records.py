@@ -1,3 +1,4 @@
+import copy
 import hashlib
 from uuid import UUID
 
@@ -49,7 +50,7 @@ def tag_data(tag, count=None):
     return result
 
 
-def record_data(db, records):
+def record_data(db, records, *, public=False):
     if not records:
         return []
     ids = set().union(*(attachment_ids(record.attachments) for record in records))
@@ -62,18 +63,22 @@ def record_data(db, records):
     summaries = comment_summaries(db, record_ids, include_preview=True)
     result = []
     for record in records:
+        context = record.context
+        if public and isinstance(context, dict):
+            context = copy.deepcopy(context)
+            context.pop('device', None)
         data = {
             key: getattr(record, key)
             for key in (
                 'uid',
                 'content',
                 'visibility',
-                'context',
                 'is_pinned',
                 'create_time',
                 'update_time',
             )
         }
+        data['context'] = context
         data.update(
             user=record.user_id,
             tags=[tag_data(tag) for tag in record.tags],

@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import tempfile
 from contextlib import contextmanager
 from datetime import datetime
@@ -27,10 +28,17 @@ def backup_root(settings, output_dir=None):
 
 def user_directory(user, settings, output_dir=None):
     root = backup_root(settings, output_dir)
-    directory = root / str(user.id)
+    user_id = user.id if hasattr(user, 'id') else user
+    directory = root / str(user_id)
     if directory.is_symlink() or directory.resolve().parent != root:
         raise ValueError('备份目录不可用')
     return directory
+
+
+def delete_user_backups(user, settings, output_dir=None):
+    directory = user_directory(user, settings, output_dir)
+    if directory.exists():
+        shutil.rmtree(directory)
 
 
 @contextmanager
@@ -111,12 +119,19 @@ def create_backup(user, db, settings, output_dir=None, keep=7, exporter_class=Da
         filename = f'bbtalk-{now().strftime("%Y%m%d-%H%M%S-%f")}.zip'
         target = directory / filename
         try:
-            payload = (
-                exporter_class(user, db, settings)
-                .export_to_zip(include_attachments=True)
-                .getvalue()
+            fd, temporary = tempfile.mkstemp(
+                prefix='.' + target.name, suffix='.tmp', dir=target.parent
             )
-            atomic_write(target, payload)
+            try:
+                with os.fdopen(fd, 'wb') as handle:
+                    exporter_class(user, db, settings).export_to_zip(
+                        include_attachments=True, target=handle
+                    )
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.replace(temporary, target)
+            finally:
+                Path(temporary).unlink(missing_ok=True)
         except Exception:
             logger.exception('用户 %s 备份创建失败', user.id)
             write_status(

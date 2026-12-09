@@ -7,6 +7,7 @@ import boto3
 from botocore.config import Config
 
 from models import now
+from storage.security import validate_s3_endpoint
 
 mimetypes.add_type('audio/mp4', '.m4a')
 mimetypes.add_type('audio/aac', '.aac')
@@ -38,12 +39,13 @@ class Store:
 
     def client(self):
         config = self.config
+        endpoint = validate_s3_endpoint(config.get('endpoint_url'), self.settings) or None
         return boto3.client(
             's3',
             aws_access_key_id=config['access_key_id'],
             aws_secret_access_key=config['secret_access_key'],
             region_name=config.get('region_name') or 'us-east-1',
-            endpoint_url=config.get('endpoint_url') or None,
+            endpoint_url=endpoint,
             config=Config(connect_timeout=3, read_timeout=30, retries={'total_max_attempts': 2}),
         )
 

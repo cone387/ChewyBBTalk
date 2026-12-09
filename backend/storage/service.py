@@ -1,9 +1,9 @@
 import os
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from core.errors import fail
-from models import StorageConfig
+from models import Attachment, StorageConfig
 from services.security import decrypt_secret
 from storage.backends import Store
 
@@ -89,3 +89,20 @@ def owned_config(db, user, pk):
     if not config:
         fail(404, '配置不存在')
     return config
+
+
+def user_storage_usage(db, user_id) -> int:
+    total = db.scalar(
+        select(func.coalesce(func.sum(Attachment.size), 0)).where(
+            Attachment.owner_id == str(user_id)
+        )
+    )
+    return int(total or 0)
+
+
+def check_storage_quota(db, settings, user_id, additional_bytes: int):
+    quota = settings.user_storage_quota_bytes
+    if quota <= 0:
+        return
+    if user_storage_usage(db, user_id) + additional_bytes > quota:
+        fail(413, '账号附件存储空间已达到上限', code='storage_quota_exceeded')

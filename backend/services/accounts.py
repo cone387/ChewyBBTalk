@@ -1,3 +1,4 @@
+import logging
 import os
 import smtplib
 from email.message import EmailMessage
@@ -5,6 +6,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import delete, select
 
+from backups.service import delete_user_backups
 from core.errors import fail
 from models import (
     Attachment,
@@ -20,8 +22,22 @@ from models import (
     StorageConfig,
     SubmissionReceipt,
     Tag,
+    WelcomeSettings,
 )
 from services.security import hash_password
+from storage.backends import Store
+from storage.service import config_values, store_for
+
+logger = logging.getLogger(__name__)
+WEAK_PASSWORDS = {
+    'password',
+    'password123',
+    '12345678',
+    'qwerty123',
+    'admin123',
+    '123456789',
+    'abc12345',
+}
 
 
 def user_data(user):
@@ -41,6 +57,58 @@ def user_data(user):
     }
 
 
+def prepare_user_cleanup(db, user, settings):
+    """Collect physical attachment stores and backup info before DB rows are deleted."""
+    user_id = user.id
+    configs = {}
+    for cfg in db.scalars(select(StorageConfig).where(StorageConfig.user_id == user_id)):
+        if cfg.storage_type == 'local':
+            configs[str(cfg.id)] = Store(settings)
+        elif cfg.is_s3_configured:
+            try:
+                configs[str(cfg.id)] = Store(settings, config_values(cfg, settings))
+            except Exception as exc:
+                logger.warning(
+                    'Skipping unreadable S3 storage config during account cleanup (user_id=%s, config_id=%s, error=%s)',
+                    user_id,
+                    cfg.id,
+                    type(exc).__name__,
+                )
+    default_store = store_for(db, settings, None, user_id)
+    attachments = []
+    for item in db.scalars(select(Attachment).where(Attachment.owner_id == str(user_id))):
+        if item.storage_config_id:
+            target = configs.get(str(item.storage_config_id))
+            if target is not None:
+                attachments.append((target, item.storage_path))
+        else:
+            attachments.append((default_store, item.storage_path))
+    return {'user_id': user_id, 'settings': settings, 'attachments': attachments}
+
+
+def execute_user_cleanup(plan):
+    """Delete physical attachment objects and server backup directory after DB commit."""
+    user_id = plan['user_id']
+    for store, storage_path in plan['attachments']:
+        try:
+            store.delete(storage_path)
+        except Exception as exc:
+            logger.warning(
+                'Failed to delete %s attachment during account deletion (user_id=%s, error=%s)',
+                's3' if store.cloud else 'local',
+                user_id,
+                type(exc).__name__,
+            )
+    try:
+        delete_user_backups(user_id, plan['settings'])
+    except Exception as exc:
+        logger.warning(
+            'Failed to delete backup directory during account deletion (user_id=%s, error=%s)',
+            user_id,
+            type(exc).__name__,
+        )
+
+
 def delete_user(db, user):
     records = select(BBTalk.id).where(BBTalk.user_id == user.id)
     tags = select(Tag.id).where(Tag.user_id == user.id)
@@ -56,6 +124,7 @@ def delete_user(db, user):
         )
     )
     for model in (
+        WelcomeSettings,
         SessionToken,
         DesktopAuthorization,
         PasswordRecovery,
@@ -71,14 +140,19 @@ def delete_user(db, user):
     db.delete(user)
 
 
-def change_password(db, user, password):
-    if (
-        len(password) < 8
-        or password.isdecimal()
-        or password.casefold() in {'password', 'password123', '12345678', 'qwerty123'}
-        or password.casefold() == user.username.casefold()
-    ):
+def validate_password_strength(password, username=''):
+    if len(password) < 8:
+        fail(400, '密码长度至少需要 8 位')
+    if password.isdecimal():
+        fail(400, '密码不能为纯数字，请使用至少 8 位的复杂密码')
+    if password.casefold() in WEAK_PASSWORDS:
         fail(400, '密码过于简单，请使用至少 8 位的复杂密码')
+    if username and password.casefold() == username.casefold():
+        fail(400, '密码不能与用户名相同')
+
+
+def change_password(db, user, password):
+    validate_password_strength(password, user.username)
     identity = db.scalar(
         select(Identity)
         .where(Identity.user_id == user.id, Identity.identity_type == 'password')

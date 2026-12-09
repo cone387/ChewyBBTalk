@@ -1,11 +1,14 @@
 """Portable v1 backups and account-scoped imports with attachment integrity."""
 
 import json
+import tempfile
 import zipfile
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
 from api.dependencies import DB, CurrentUser
 from backups.transfer import FIELDS, DataExporter, import_data, read_import
@@ -15,13 +18,33 @@ from schemas.query import ExportQuery
 from schemas.responses import BackupListOutput, ImportOutput, ImportValidationOutput
 
 router = APIRouter(prefix='/api/v1/bbtalk/data', tags=['Data'])
+IMPORT_CHUNK_SIZE = 1024 * 1024
 
 
-def upload_content(file, settings):
-    content = file.file.read(settings.max_import_size + 1)
-    if len(content) > settings.max_import_size:
-        fail(413, '导入文件超过大小限制')
-    return content
+def cleanup_temp_file(path: Path):
+    path.unlink(missing_ok=True)
+
+
+def spool_upload(file: UploadFile, settings) -> Path:
+    max_size = settings.max_import_size
+    total = 0
+    handle = tempfile.NamedTemporaryFile(prefix='bbtalk-import-', suffix='.tmp', delete=False)
+    temp_path = Path(handle.name)
+    try:
+        with handle:
+            while True:
+                remaining = max_size - total + 1
+                chunk = file.file.read(min(IMPORT_CHUNK_SIZE, remaining))
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_size:
+                    fail(413, '导入文件超过大小限制')
+                handle.write(chunk)
+        return temp_path
+    except Exception:
+        temp_path.unlink(missing_ok=True)
+        raise
 
 
 @router.get(
@@ -40,15 +63,27 @@ def export(request: Request, db: DB, user: CurrentUser, params: Annotated[Export
     exporter = DataExporter(user, db, request.app.state.settings)
     mode = params.format
     if mode == 'zip':
-        payload = exporter.export_to_zip(params.include_attachments).getvalue()
-        media = 'application/zip'
-    else:
-        mode = 'json'
-        payload = json.dumps(exporter.export_all(), ensure_ascii=False, indent=2).encode()
-        media = 'application/json'
+        filename = f'bbtalk_export_{user.id}_{now():%Y%m%d_%H%M%S}.zip'
+        with tempfile.NamedTemporaryFile(
+            prefix='bbtalk-export-', suffix='.zip', delete=False
+        ) as handle:
+            temp_path = Path(handle.name)
+        try:
+            exporter.export_to_zip(params.include_attachments, target=temp_path)
+        except Exception:
+            temp_path.unlink(missing_ok=True)
+            raise
+        return FileResponse(
+            temp_path,
+            media_type='application/zip',
+            filename=filename,
+            background=BackgroundTask(cleanup_temp_file, temp_path),
+        )
+    mode = 'json'
+    payload = json.dumps(exporter.export_all(), ensure_ascii=False, indent=2).encode()
     return Response(
         payload,
-        media_type=media,
+        media_type='application/json',
         headers={
             'Content-Disposition': f'attachment; filename="bbtalk_export_{user.id}_{now():%Y%m%d_%H%M%S}.{mode}"'
         },
@@ -66,9 +101,11 @@ def validate(request: Request, user: CurrentUser, file: Annotated[UploadFile, Fi
         'error': None,
         'complete_backup': False,
     }
+    temp_path = spool_upload(file, request.app.state.settings)
+    archive = None
     try:
         data, archive, complete = read_import(
-            upload_content(file, request.app.state.settings),
+            temp_path,
             request.app.state.settings.max_import_size,
         )
         result.update(
@@ -79,8 +116,6 @@ def validate(request: Request, user: CurrentUser, file: Annotated[UploadFile, Fi
             preview={name + '_count': len(data.get(name, [])) for name in FIELDS},
             complete_backup=complete,
         )
-        if archive:
-            archive.close()
     except json.JSONDecodeError as error:
         result['error'] = (
             f'JSON 格式不正确（第 {error.lineno} 行，第 {error.colno} 列），请检查文件或重新导出后再试'
@@ -89,6 +124,10 @@ def validate(request: Request, user: CurrentUser, file: Annotated[UploadFile, Fi
         result['error'] = '文件编码或压缩格式不正确，请选择系统导出的 JSON 或 ZIP 文件'
     except (ValueError, KeyError) as error:
         result['error'] = str(error)
+    finally:
+        if archive:
+            archive.close()
+        temp_path.unlink(missing_ok=True)
     return result
 
 
@@ -102,10 +141,11 @@ def import_file(
     skip_duplicates: Annotated[bool, Form()] = True,
     import_storage_settings: Annotated[bool, Form()] = False,
 ):
+    temp_path = spool_upload(file, request.app.state.settings)
     archive = None
     try:
         data, archive, complete = read_import(
-            upload_content(file, request.app.state.settings),
+            temp_path,
             request.app.state.settings.max_import_size,
         )
         stats = import_data(
@@ -143,6 +183,7 @@ def import_file(
     finally:
         if archive:
             archive.close()
+        temp_path.unlink(missing_ok=True)
 
 
 @router.get('/backups', response_model=BackupListOutput, response_model_exclude_unset=True)

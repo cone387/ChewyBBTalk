@@ -2,6 +2,7 @@ import json
 import zipfile
 from datetime import datetime
 from io import BytesIO
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -11,6 +12,7 @@ from backups.integrity import (
     verify_archive,
     verify_attachment_references,
 )
+from core.errors import APIError
 from models import (
     Attachment,
     BBTalk,
@@ -25,7 +27,8 @@ from schemas.identifiers import imported_uid
 from schemas.welcome import WelcomeContent
 from services.records import attachment_ids, sync_visibility
 from services.welcome import restore_configuration
-from storage.service import storage_data, store_for, upload_store
+from storage.security import validate_s3_endpoint
+from storage.service import check_storage_quota, storage_data, store_for, upload_store
 
 FIELDS = ('tags', 'bbtalks', 'comments', 'attachments', 'storage_settings')
 
@@ -126,13 +129,13 @@ class DataExporter:
             ],
         }
 
-    def export_to_zip(self, include_attachments=False):
+    def export_to_zip(self, include_attachments=False, target=None):
         data = self.export_all()
         if include_attachments:
             verify_attachment_references(data)
         payload = json.dumps(data, ensure_ascii=False, indent=2).encode()
-        buffer = BytesIO()
-        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+        output = BytesIO() if target is None else target
+        with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
             archive.writestr('data.json', payload)
             archive.writestr(
                 'README.txt',
@@ -154,16 +157,28 @@ class DataExporter:
                     'manifest.json',
                     json.dumps({'version': 1, 'complete': True, 'members': members}),
                 )
-        buffer.seek(0)
-        return buffer
+        if hasattr(output, 'seek'):
+            output.seek(0)
+        return output
 
 
-def read_import(content, max_size):
+def read_import(source, max_size):
     archive = None
     complete = False
     try:
-        if zipfile.is_zipfile(BytesIO(content)):
-            archive = zipfile.ZipFile(BytesIO(content))
+        if isinstance(source, (bytes, bytearray)):
+            if len(source) > max_size:
+                raise ValueError('导入文件超过大小限制')
+            is_zip = zipfile.is_zipfile(BytesIO(source))
+            zip_source = BytesIO(source)
+        else:
+            path = Path(source)
+            if path.stat().st_size > max_size:
+                raise ValueError('导入文件超过大小限制')
+            is_zip = zipfile.is_zipfile(path)
+            zip_source = path
+        if is_zip:
+            archive = zipfile.ZipFile(zip_source)
             members = archive.infolist()
             if len(members) > 100_000 or sum(item.file_size for item in members) > max_size:
                 raise ValueError('解压后数据超过导入大小限制')
@@ -171,8 +186,11 @@ def read_import(content, max_size):
                 raise ValueError('备份含有重复文件名')
             complete = verify_archive(archive)
             data = json.loads(archive.read('data.json'))
+        elif isinstance(source, (bytes, bytearray)):
+            data = json.loads(source.decode('utf8'))
         else:
-            data = json.loads(content.decode('utf8'))
+            with Path(source).open('r', encoding='utf8') as handle:
+                data = json.load(handle)
         if not isinstance(data, dict) or data.get('version') != '1.0':
             raise ValueError('不支持的数据格式或版本')
         if data.get('welcome') is not None:
@@ -253,6 +271,7 @@ def import_data(db, settings, user, data, archive=None, complete=False, **option
                     continue
                 with db.begin_nested():
                     content = archive.read(member)
+                    check_storage_quota(db, settings, user.id, len(content))
                     key, mime = store.save(content, row.get('original_name') or 'attachment')
                     saved.append((store, key))
                     file = Attachment(
@@ -276,6 +295,8 @@ def import_data(db, settings, user, data, archive=None, complete=False, **option
                         'file_size': file.size,
                     }
                     stats['attachments_created'] += 1
+            except APIError:
+                raise
             except Exception as error:
                 if key:
                     store.delete(key)
@@ -383,6 +404,10 @@ def import_data(db, settings, user, data, archive=None, complete=False, **option
                 try:
                     with db.begin_nested():
                         values = StorageInput.model_validate(row).model_dump()
+                        if values['storage_type'] == 's3':
+                            values['s3_endpoint_url'] = validate_s3_endpoint(
+                                values.get('s3_endpoint_url', ''), settings
+                            )
                         values.update(s3_secret_access_key='', is_active=False)
                         if not db.scalar(
                             select(StorageConfig.id).where(

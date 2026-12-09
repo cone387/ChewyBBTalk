@@ -27,7 +27,9 @@ from schemas.responses import (
 from schemas.storage import StorageInput, StorageMigrationInput
 from services.security import encrypt_secret
 from storage.backends import Store
+from storage.security import validate_s3_endpoint
 from storage.service import (
+    check_storage_quota,
     config_values,
     owned_config,
     storage_data,
@@ -101,12 +103,21 @@ def active_storage(db: DB, user: CurrentUser):
     return storage_data(config) if config else {'storage_type': 'local', 'is_active': False}
 
 
+def ensure_custom_s3_allowed(settings, user):
+    if not settings.user_custom_s3_enabled and not (user.is_staff or user.is_superuser):
+        fail(403, '当前服务未开放自定义 S3 存储配置', code='custom_s3_disabled')
+
+
 @router.post(BASE + '/settings/storage', status_code=201, response_model=StorageOutput)
 def create_storage(data: StorageInput, request: Request, db: DB, user: CurrentUser):
+    settings = request.app.state.settings
     values = data.model_dump()
-    values['s3_secret_access_key'] = encrypt_secret(
-        values['s3_secret_access_key'], request.app.state.settings
-    )
+    if values['storage_type'] == 's3':
+        ensure_custom_s3_allowed(settings, user)
+        values['s3_endpoint_url'] = validate_s3_endpoint(
+            values.get('s3_endpoint_url', ''), settings
+        )
+    values['s3_secret_access_key'] = encrypt_secret(values['s3_secret_access_key'], settings)
     if values['is_active']:
         db.execute(
             update(StorageConfig).where(StorageConfig.user_id == user.id).values(is_active=False)
@@ -126,14 +137,25 @@ def edit_storage(
     db: DB,
     user: CurrentUser,
 ):
+    settings = request.app.state.settings
     config = owned_config(db, user, pk)
     values = data.model_dump(exclude_unset=True)
+    effective_type = values.get('storage_type', config.storage_type)
+    if config.storage_type == 's3' or effective_type == 's3':
+        ensure_custom_s3_allowed(settings, user)
+    if effective_type == 's3':
+        endpoint = (
+            values['s3_endpoint_url']
+            if 's3_endpoint_url' in values
+            else config.s3_endpoint_url
+        )
+        validated = validate_s3_endpoint(endpoint, settings)
+        if 's3_endpoint_url' in values:
+            values['s3_endpoint_url'] = validated
     if not values.get('s3_secret_access_key'):
         values.pop('s3_secret_access_key', None)
     else:
-        values['s3_secret_access_key'] = encrypt_secret(
-            values['s3_secret_access_key'], request.app.state.settings
-        )
+        values['s3_secret_access_key'] = encrypt_secret(values['s3_secret_access_key'], settings)
     if values.get('is_active'):
         db.execute(
             update(StorageConfig).where(StorageConfig.user_id == user.id).values(is_active=False)
@@ -174,14 +196,19 @@ def deactivate(db: DB, user: CurrentUser):
     return {'message': '已切换为服务器存储'}
 
 
-def test_config(config, request):
+def test_config(config, request, user):
+    settings = request.app.state.settings
+    ensure_custom_s3_allowed(settings, user)
     if not config or not config.is_s3_configured:
         raise APIError(400, {'success': False, 'message': 'S3 配置不完整，请先完成配置'})
+    validate_s3_endpoint(config.s3_endpoint_url, settings)
     try:
-        store = Store(request.app.state.settings, config_values(config, request.app.state.settings))
+        store = Store(settings, config_values(config, settings))
         with store.client() as client:
             client.list_objects_v2(Bucket=store.config['bucket_name'], MaxKeys=1)
         return {'success': True, 'message': f"连接成功！存储桶 '{config.s3_bucket_name}' 可访问"}
+    except APIError:
+        raise
     except Exception:
         raise APIError(400, {'success': False, 'message': '连接失败，请检查存储配置、凭证和网络'})
 
@@ -195,12 +222,13 @@ def test_active(request: Request, db: DB, user: CurrentUser):
             )
         ),
         request,
+        user,
     )
 
 
 @router.post(BASE + '/settings/storage/{pk}/test', response_model=StorageTestOutput)
 def test_by_id(pk: Annotated[int, PathParam(gt=0)], request: Request, db: DB, user: CurrentUser):
-    return test_config(owned_config(db, user, pk), request)
+    return test_config(owned_config(db, user, pk), request, user)
 
 
 def attachment_data(file, request):
@@ -237,11 +265,18 @@ def upload(
 ):
     config = request.app.state.settings
     filename = Path((file.filename or '').replace('\\', '/')).name
-    if not filename or len(filename) > 255 or Path(filename).suffix.lower() not in EXTENSIONS:
+    suffix = Path(filename).suffix.lower()
+    if (
+        not filename
+        or len(filename) > 255
+        or suffix not in EXTENSIONS
+        or (suffix == '.svg' and not config.allow_svg_upload)
+    ):
         fail(400, '不支持的文件类型或文件名')
     content = file.file.read(config.max_file_size + 1)
     if not content or len(content) > config.max_file_size:
         fail(400, '文件为空或超过大小限制')
+    check_storage_quota(db, config, user.id, len(content))
     store, config_id = upload_store(
         db, config, user, str(storage_config_id) if storage_config_id else None
     )
@@ -281,14 +316,25 @@ def accessible_file(db, user, pk, write=False):
 def attachment_list(
     request: Request, db: DB, user: OptionalUser, params: Annotated[AttachmentQuery, Query()]
 ):
-    query = (
-        select(Attachment)
-        .where(
-            Attachment.is_public.is_(True)
-            | (Attachment.owner_id == str(user.id) if user else False)
+    if not request.app.state.settings.public_feed_enabled:
+        if not user:
+            raise APIError(
+                401, {'detail': '身份认证信息未提供。'}, {'WWW-Authenticate': 'Bearer'}
+            )
+        query = (
+            select(Attachment)
+            .where(Attachment.owner_id == str(user.id))
+            .order_by(Attachment.created_at.desc())
         )
-        .order_by(Attachment.created_at.desc())
-    )
+    else:
+        query = (
+            select(Attachment)
+            .where(
+                Attachment.is_public.is_(True)
+                | (Attachment.owner_id == str(user.id) if user else False)
+            )
+            .order_by(Attachment.created_at.desc())
+        )
     result = paginate(db, query, request, params)
     result['items'] = [attachment_data(file, request) for file in result['items']]
     return result
@@ -322,11 +368,22 @@ def serve_file(pk, request, db, user, disposition):
     path = store.local_path(file.storage_path)
     if not path.is_file():
         raise APIError(404, {'detail': '文件不存在'})
+    mime = (file.mime_type or '').split(';', 1)[0].strip().lower()
+    if (
+        Path(file.original_name or '').suffix.lower() == '.svg'
+        or Path(file.storage_path or '').suffix.lower() == '.svg'
+        or mime == 'image/svg+xml'
+    ):
+        disposition = 'attachment'
     return FileResponse(
         path,
         media_type=file.mime_type,
         filename=file.original_name,
         content_disposition_type=disposition,
+        headers={
+            'Content-Security-Policy': 'sandbox',
+            'X-Content-Type-Options': 'nosniff',
+        },
     )
 
 

@@ -81,6 +81,8 @@ def feed(request: Request, db: DB, user: CurrentUser, params: Annotated[RecordQu
 
 @router.get('/public', response_model=RecordPage)
 def public_feed(request: Request, db: DB, params: Annotated[RecordQuery, Query()]):
+    if not request.app.state.settings.public_feed_enabled:
+        raise APIError(404, {'detail': '未找到。'})
     ordering = params.ordering
     sort = BBTalk.create_time if ordering.lstrip('-') == 'create_time' else BBTalk.update_time
     query = filter_records(
@@ -90,22 +92,26 @@ def public_feed(request: Request, db: DB, params: Annotated[RecordQuery, Query()
     result['total_count'] = db.scalar(
         select(func.count()).select_from(BBTalk).where(BBTalk.visibility == 'public')
     )
-    result['items'] = record_data(db, result['items'])
+    result['items'] = record_data(db, result['items'], public=True)
     return result
 
 
 @router.get('/public/{uid}', response_model=RecordOutput)
-def public_record(uid: RecordUID, db: DB):
+def public_record(uid: RecordUID, request: Request, db: DB):
+    if not request.app.state.settings.public_feed_enabled:
+        raise APIError(404, {'detail': '未找到。'})
     record = db.scalar(select(BBTalk).where(BBTalk.uid == uid, BBTalk.visibility == 'public'))
     if not record:
         raise APIError(404, {'detail': '未找到。'})
-    return record_data(db, [record])[0]
+    return record_data(db, [record], public=True)[0]
 
 
 @router.get('/public/{uid}/comments', response_model=CommentPage)
 def public_comments(
     uid: RecordUID, request: Request, db: DB, params: Annotated[CommentQuery, Query()]
 ):
+    if not request.app.state.settings.public_feed_enabled:
+        raise APIError(404, {'detail': '未找到。'})
     record = db.scalar(select(BBTalk).where(BBTalk.uid == uid, BBTalk.visibility == 'public'))
     if not record:
         raise APIError(404, {'detail': '未找到。'})

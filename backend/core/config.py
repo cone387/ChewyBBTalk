@@ -81,6 +81,22 @@ class Settings:
     max_import_size: int = field(
         default_factory=lambda: int(os.getenv('IMPORT_MAX_FILE_SIZE', 512 * 1024 * 1024))
     )
+    allow_svg_upload: bool = field(default_factory=lambda: boolean('ALLOW_SVG_UPLOAD', False))
+    s3_allow_private_endpoints: bool = field(
+        default_factory=lambda: boolean('S3_ALLOW_PRIVATE_ENDPOINTS', False)
+    )
+    s3_allow_http_endpoint: bool = field(
+        default_factory=lambda: boolean('S3_ALLOW_HTTP_ENDPOINT', False)
+    )
+    user_custom_s3_enabled: bool = field(
+        default_factory=lambda: boolean('USER_CUSTOM_S3_ENABLED', True)
+    )
+    public_feed_enabled: bool = field(
+        default_factory=lambda: boolean('PUBLIC_FEED_ENABLED', True)
+    )
+    user_storage_quota_bytes: int = field(
+        default_factory=lambda: int(os.getenv('USER_STORAGE_QUOTA_BYTES', 0))
+    )
     timezone: ZoneInfo = field(
         default_factory=lambda: ZoneInfo(os.getenv('TIME_ZONE', 'Asia/Shanghai'))
     )
