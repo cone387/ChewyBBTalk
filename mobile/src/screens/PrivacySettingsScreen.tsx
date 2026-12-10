@@ -17,6 +17,7 @@ export default function PrivacySettingsScreen() {
   const [showCountdown, setShowCountdown] = useState(true);
   const [allowCompose, setAllowCompose] = useState(true);
   const [lockOnLaunch, setLockOnLaunch] = useState(true);
+  const [lockOnBackground, setLockOnBackground] = useState(true);
   const [lockOnDeviceLock, setLockOnDeviceLock] = useState(true);
   const [hideAppPreview, setHideAppPreview] = useState(true);
   const [blockCapture, setBlockCapture] = useState(false);
@@ -34,7 +35,7 @@ export default function PrivacySettingsScreen() {
     try {
       const values = Object.fromEntries(await AsyncStorage.multiGet([
         'privacy_enabled', 'privacy_timeout_minutes', 'show_privacy_countdown', 'privacy_allow_compose',
-        'privacy_lock_on_launch', 'privacy_lock_on_device_lock', 'privacy_hide_app_preview', 'privacy_block_capture',
+        'privacy_lock_on_launch', 'privacy_lock_on_background', 'privacy_lock_on_device_lock', 'privacy_hide_app_preview', 'privacy_block_capture',
       ]));
       if (version !== loadVersion.current) return;
       setEnabled(values.privacy_enabled !== 'false');
@@ -44,6 +45,7 @@ export default function PrivacySettingsScreen() {
       setShowCountdown(values.show_privacy_countdown !== 'false');
       setAllowCompose(values.privacy_allow_compose !== 'false');
       setLockOnLaunch(values.privacy_lock_on_launch !== 'false');
+      setLockOnBackground(values.privacy_lock_on_background !== 'false');
       setLockOnDeviceLock(values.privacy_lock_on_device_lock !== 'false');
       setHideAppPreview(values.privacy_hide_app_preview !== 'false');
       setBlockCapture(values.privacy_block_capture === 'true');
@@ -125,9 +127,10 @@ export default function PrivacySettingsScreen() {
         </View>
 
         {[
-          { key: 'privacy_lock_on_launch', label: '启动时锁定', hint: '重新启动应用时先锁定；短暂切到后台再返回不因此锁定', value: lockOnLaunch, setter: setLockOnLaunch, dependsOnEnabled: true },
-          { key: 'privacy_lock_on_device_lock', label: '设备锁屏后锁定', hint: '设备锁屏后再次打开应用需要解锁；普通切换应用不因此锁定。受系统识别能力限制', value: lockOnDeviceLock, setter: setLockOnDeviceLock, dependsOnEnabled: true },
-          { key: 'privacy_hide_app_preview', label: '隐藏后台预览', hint: '离开应用时遮住多任务预览，返回后恢复；不会因此锁定应用', value: hideAppPreview, setter: setHideAppPreview, dependsOnEnabled: false },
+          { key: 'privacy_lock_on_launch', label: '启动时锁定', hint: '重新启动应用时先锁定', value: lockOnLaunch, setter: setLockOnLaunch, dependsOnEnabled: true },
+          { key: 'privacy_lock_on_background', label: '切换应用时锁定', hint: '切到其他应用或返回桌面时立即进入防窥模式', value: lockOnBackground, setter: setLockOnBackground, dependsOnEnabled: true },
+          { key: 'privacy_lock_on_device_lock', label: '设备锁屏后锁定', hint: '设备锁屏后再次打开应用需要解锁。受系统识别能力限制', value: lockOnDeviceLock, setter: setLockOnDeviceLock, dependsOnEnabled: true },
+          { key: 'privacy_hide_app_preview', label: '隐藏后台预览', hint: '离开应用时遮住多任务预览，返回后恢复', value: hideAppPreview, setter: setHideAppPreview, dependsOnEnabled: false },
           { key: 'privacy_block_capture', label: '阻止截图与录屏', hint: '可选，默认关闭。开启后限制截图与录屏，部分系统可能显示黑色多任务预览；效果受系统版本和设备限制', value: blockCapture, setter: setBlockCapture, dependsOnEnabled: false },
         ].map(option => {
           const disabled = !ready || loading || saving || (option.dependsOnEnabled && !enabled);

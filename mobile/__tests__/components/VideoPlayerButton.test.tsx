@@ -1,12 +1,25 @@
 jest.mock('react-native', () => ({
   __esModule: true,
+  Platform: { OS: 'ios' },
   View: 'View',
   Text: 'Text', TouchableOpacity: 'TouchableOpacity',
-  StyleSheet: { create: (value: unknown) => value },
+  StyleSheet: { create: (value: unknown) => value, absoluteFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } },
 }));
+jest.mock('expo-image', () => ({ Image: 'Image' }));
+jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('expo-video', () => {
   const player = { play: jest.fn(), pause: jest.fn(), addListener: jest.fn(() => ({ remove: jest.fn() })) };
-  return { useVideoPlayer: jest.fn(() => player), VideoView: 'VideoView', __player: player };
+  const thumbPlayer = {
+    generateThumbnailsAsync: jest.fn().mockResolvedValue([]),
+    release: jest.fn(),
+  };
+  return {
+    useVideoPlayer: jest.fn(() => player),
+    createVideoPlayer: jest.fn(() => thumbPlayer),
+    VideoView: 'VideoView',
+    __player: player,
+    __thumbPlayer: thumbPlayer,
+  };
 });
 jest.mock('../../src/utils/imageSource', () => ({ buildImageSource: jest.fn((url: string) => ({ uri: url })) }));
 
@@ -105,5 +118,24 @@ describe('VideoPlayerButton', () => {
     expect(player.pause).toHaveBeenCalledTimes(1);
     expect(useVideoPlayer).not.toHaveBeenCalled();
     expect(tree.root.findAllByType('VideoView')).toHaveLength(0);
+  });
+
+  it('extracts and renders a first-frame thumbnail while releasing the temporary decoder', async () => {
+    const { createVideoPlayer, __thumbPlayer: thumbPlayer } = require('expo-video');
+    const fakeFrame = { width: 640, height: 360, requestedTime: 0, actualTime: 0 };
+    thumbPlayer.generateThumbnailsAsync.mockResolvedValueOnce([fakeFrame]);
+    await mount(att({ uid: 'v-thumb', url: 'https://media.example/thumb.mp4' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(createVideoPlayer).toHaveBeenCalledWith({ uri: 'https://media.example/thumb.mp4' });
+    expect(thumbPlayer.generateThumbnailsAsync).toHaveBeenCalledWith([0], { maxWidth: 720 });
+    expect(thumbPlayer.release).toHaveBeenCalled();
+    expect(tree.root.findAllByType('Image')).toHaveLength(1);
+    expect(tree.root.findByType('Image').props.source).toBe(fakeFrame);
+  });
+
+  it('starts playing immediately when autoPlay is enabled', async () => {
+    await act(async () => { tree = create(<VideoPlayerButton attachment={att({ uid: 'v-auto' }) as any} autoPlay />); });
+    expect(tree.root.findAllByType('VideoView')).toHaveLength(1);
+    expect(player.play).toHaveBeenCalledTimes(1);
   });
 });

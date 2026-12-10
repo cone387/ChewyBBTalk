@@ -161,7 +161,7 @@ function CompactVideoCard({ attachment, colors: c }: { attachment: Attachment; c
       <Modal visible={playing && !locked} animationType="none" onRequestClose={() => setPlaying(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="返回编辑器" style={{ minHeight: 48, padding: 16 }} onPress={() => setPlaying(false)}><Text style={{ color: c.primary }}>返回编辑器</Text></TouchableOpacity>
-          {playing && <VideoPlayerButton attachment={attachment} />}
+          {playing && <VideoPlayerButton attachment={attachment} autoPlay />}
         </SafeAreaView>
       </Modal>
     <TouchableOpacity
@@ -379,13 +379,16 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
   const currentTags = [...new Set([...tagNames, ...parseTags(content)])];
   const tagChoices = [...new Set([...(lockedCapture ? [] : [...existingTags.map(tag => tag.name), ...(editItem?.tags.map(tag => tag.name) || [])]), ...currentTags])];
 
-  const addMedia = async (assets: { uri: string; name: string; mime: string }[]) => {
+  const addMedia = async (assets: { uri: string; name: string; mime: string; width?: number; height?: number }[]) => {
     if (uploadBusy.current) return;
     uploadBusy.current = true; setUploading(true);
     const retained: PendingMedia[] = [];
     try {
       for (const asset of assets) {
-        const item = await retainMedia(asset.uri, asset.name, asset.mime, session);
+        const hasDims = typeof asset.width === 'number' || typeof asset.height === 'number';
+        const item = hasDims
+          ? await retainMedia(asset.uri, asset.name, asset.mime, session, { width: asset.width, height: asset.height })
+          : await retainMedia(asset.uri, asset.name, asset.mime, session);
         retained.push(item);
         const next = { ...latestDraft.current, version: 1, draftId: `${captureId}_${queueSequence}`, content: latestDraft.current?.content ?? content, tagNames: latestDraft.current?.tagNames ?? tagNames, visibility, attachments: latestDraft.current?.attachments || attachments, location, pendingMedia: [...pendingMedia, ...retained], baseUpdatedAt, editItem, outboxId: route.params?.outboxId };
         latestDraft.current = next;
@@ -396,10 +399,78 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
     finally { uploadBusy.current = false; setUploading(false); }
 
   };
+  const replacePendingMedia = async (target: PendingMedia) => {
+    if (uploadBusy.current) return;
+    try {
+      let picked: { uri: string; name: string; mime: string; width?: number; height?: number } | null = null;
+      if (target.mime?.startsWith('image/') || target.mime?.startsWith('video/')) {
+        const isVideo = target.mime.startsWith('video/');
+        const r = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: isVideo ? ['videos'] : ['images'],
+          allowsMultipleSelection: false,
+          quality: 0.8,
+        });
+        if (!r.canceled && r.assets.length) {
+          const a = r.assets[0];
+          picked = {
+            uri: a.uri,
+            name: a.fileName || `media_${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
+            mime: a.mimeType || (isVideo ? 'video/mp4' : 'image/jpeg'),
+            ...(typeof a.width === 'number' ? { width: a.width } : {}),
+            ...(typeof a.height === 'number' ? { height: a.height } : {}),
+          };
+        }
+      } else {
+        const r = await DocumentPicker.getDocumentAsync({ multiple: false, copyToCacheDirectory: true });
+        if (!r.canceled && r.assets.length) {
+          const a = r.assets[0];
+          picked = { uri: a.uri, name: a.name, mime: a.mimeType || 'application/octet-stream' };
+        }
+      }
+      if (!picked) return;
+      uploadBusy.current = true; setUploading(true); setUploadError('');
+      try {
+        const hasDims = typeof picked.width === 'number' || typeof picked.height === 'number';
+        const replacement = hasDims
+          ? await retainMedia(picked.uri, picked.name, picked.mime, session, { width: picked.width, height: picked.height })
+          : await retainMedia(picked.uri, picked.name, picked.mime, session);
+        const updatedPending = pendingMedia.map(item => (item.id === target.id ? replacement : item));
+        const next = {
+          ...latestDraft.current,
+          version: 1,
+          draftId: `${captureId}_${queueSequence}`,
+          content: latestDraft.current?.content ?? content,
+          tagNames: latestDraft.current?.tagNames ?? tagNames,
+          visibility,
+          attachments: latestDraft.current?.attachments || attachments,
+          location,
+          pendingMedia: updatedPending,
+          baseUpdatedAt,
+          editItem,
+          outboxId: route.params?.outboxId,
+        };
+        latestDraft.current = next;
+        setPendingMedia(updatedPending);
+        await writeDraft(draftKey, next, session);
+      } catch (error: any) {
+        setUploadError(error.message || '无法保存附件，请重试');
+      } finally {
+        uploadBusy.current = false; setUploading(false);
+      }
+    } catch {
+      xAlert('无法打开选择器', '请检查相关权限后重试');
+    }
+  };
   const pickMedia = async (type: 'images' | 'videos') => {
     try {
       const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: type === 'images' ? ['images'] : ['videos'], allowsMultipleSelection: true, quality: 0.8 });
-      if (!r.canceled && r.assets.length) await addMedia(r.assets.map(a => ({ uri: a.uri, name: a.fileName || `media_${Date.now()}.${type === 'images' ? 'jpg' : 'mp4'}`, mime: a.mimeType || (type === 'images' ? 'image/jpeg' : 'video/mp4') })));
+      if (!r.canceled && r.assets.length) await addMedia(r.assets.map(a => ({
+        uri: a.uri,
+        name: a.fileName || `media_${Date.now()}.${type === 'images' ? 'jpg' : 'mp4'}`,
+        mime: a.mimeType || (type === 'images' ? 'image/jpeg' : 'video/mp4'),
+        ...(typeof a.width === 'number' ? { width: a.width } : {}),
+        ...(typeof a.height === 'number' ? { height: a.height } : {}),
+      })));
     } catch { xAlert('无法打开相册', '请检查照片权限后重试'); }
   };
   const takePhoto = async () => {
@@ -407,7 +478,13 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) { xAlert('需要相机权限', '可在系统设置中允许相机访问，也可以从相册添加照片。'); return; }
       const r = await ImagePicker.launchCameraAsync({ quality: 0.8 });
-      if (!r.canceled) await addMedia(r.assets.map(a => ({ uri: a.uri, name: a.fileName || `photo_${Date.now()}.jpg`, mime: a.mimeType || 'image/jpeg' })));
+      if (!r.canceled) await addMedia(r.assets.map(a => ({
+        uri: a.uri,
+        name: a.fileName || `photo_${Date.now()}.jpg`,
+        mime: a.mimeType || 'image/jpeg',
+        ...(typeof a.width === 'number' ? { width: a.width } : {}),
+        ...(typeof a.height === 'number' ? { height: a.height } : {}),
+      })));
     } catch { xAlert('无法拍照', '请稍后重试'); }
   };
   const pickFile = async () => {
@@ -549,6 +626,8 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
       </View>}
       <DraftStatus visibility={visibility} onVisibility={() => setVisibility(value => value === 'public' ? 'private' : 'public')}
         status={autosave.status} onSave={() => { void autosave.save().catch(() => {}); }} pending={pendingMedia} uploading={uploading} error={uploadError}
+        onReplaceItem={item => { void replacePendingMedia(item); }}
+        onPreviewImage={uri => { Keyboard.dismiss(); setPreviewImage(uri); }}
         onRemove={id => { setPendingMedia(prev => prev.filter(item => item.id !== id)); setUploadError(''); }} />
       {restoredDraft && <Text accessibilityLiveRegion="polite" style={{ color: c.textSecondary, fontSize: 13, paddingHorizontal: 16, paddingVertical: 6 }}>已恢复上次未完成内容</Text>}
       {/* 编辑区 / 预览区 */}

@@ -1,6 +1,8 @@
 import { UI } from '../theme/materials';
 import React, { useCallback, useState, useSyncExternalStore } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Modal } from 'react-native';
+import { Image } from 'expo-image';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import {
   listOutbox,
@@ -13,6 +15,7 @@ import {
   MAX_AUTO_ATTEMPTS,
   type QueuedSubmission,
 } from '../services/outbox';
+import { resolvePendingMediaUri } from '../services/pendingMedia';
 import { createPrivacyOperation } from '../services/privacyOperation';
 import { getSession, isCurrentSession } from '../services/session';
 import { historyIsLocked, subscribeHistoryPrivacy, recordHistoryActivity } from '../services/historyPrivacy';
@@ -22,6 +25,7 @@ import { bbtalkApi } from '../services/api/bbtalkApi';
 import { useTheme } from '../theme/ThemeContext';
 import { xConfirm } from '../utils/crossAlert';
 import { visibilityPresentation } from '../utils/visibilityPresentation';
+import ImageViewer from '../components/ImageViewer';
 
 const labels = {
   queued: '已保存到本机 · 等待同步',
@@ -61,6 +65,8 @@ export default function OutboxScreen() {
   const [refresh, setRefresh] = useState(0);
   const [message, setMessage] = useState('');
   const [resolving, setResolving] = useState(false);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [brokenMediaIds, setBrokenMediaIds] = useState<Record<string, boolean>>({});
   const resolvingRef = React.useRef(false);
 
   const resolve = (entry: QueuedSubmission, choice: 'cancel' | 'keep-server' | 'save-new') => {
@@ -240,11 +246,45 @@ export default function OutboxScreen() {
             </Text>
             {entry.pendingMedia.map(media => {
               const sizeLabel = formatFileSize(media.size);
+              const dimsLabel = media.width && media.height ? `${media.width}×${media.height}` : '';
+              const metaParts = [sizeLabel, dimsLabel].filter(Boolean).join(' · ');
               const nameLabel = media.name.startsWith('voice_') ? '语音记录' : media.name;
+              const isImage = media.mime?.startsWith('image/');
+              const resolvedUri = typeof resolvePendingMediaUri === 'function' ? resolvePendingMediaUri(media.uri) : media.uri;
+              const isBroken = Boolean(brokenMediaIds[media.id]);
               return (
-                <Text key={media.id} style={{ color: c.textSecondary, marginTop: 8 }}>
-                  {nameLabel}{sizeLabel ? ` (${sizeLabel})` : ''} · 待上传
-                </Text>
+                <View key={media.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
+                  {isImage && (
+                    isBroken ? (
+                      <View style={{ width: 52, height: 52, borderRadius: 8, backgroundColor: c.surfaceSecondary, borderWidth: 1, borderColor: c.danger, justifyContent: 'center', alignItems: 'center' }}>
+                        <Ionicons name="image-outline" size={22} color={c.danger} />
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`查看待上传图片 ${nameLabel}`}
+                        onPress={() => setPreviewImage(resolvedUri)}
+                      >
+                        <Image
+                          source={{ uri: resolvedUri }}
+                          style={{ width: 52, height: 52, borderRadius: 8, backgroundColor: c.borderLight }}
+                          contentFit="cover"
+                          onError={() => setBrokenMediaIds(prev => (prev[media.id] ? prev : { ...prev, [media.id]: true }))}
+                        />
+                      </TouchableOpacity>
+                    )
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={{ color: c.text, fontSize: 14 }}>
+                      {nameLabel}
+                    </Text>
+                    <Text style={{ color: isBroken ? c.danger : c.textSecondary, fontSize: 12, marginTop: 2 }}>
+                      {isBroken
+                        ? `本机原图已丢失${metaParts ? ` (${metaParts})` : ''} · 请点“修改后重试”替换`
+                        : `${metaParts ? `${metaParts} · ` : ''}待上传`}
+                    </Text>
+                  </View>
+                </View>
               );
             })}
             {hasRetrySchedule && (
@@ -326,6 +366,9 @@ export default function OutboxScreen() {
           </View>
         );
       })}
+      <Modal visible={Boolean(previewImage)} transparent animationType="fade" onRequestClose={() => setPreviewImage(null)}>
+        {previewImage && <ImageViewer imageUrl={previewImage} onClose={() => setPreviewImage(null)} />}
+      </Modal>
     </ScrollView>
   );
 }

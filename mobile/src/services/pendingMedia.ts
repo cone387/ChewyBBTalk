@@ -6,9 +6,43 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { waitForDraftWrites } from './drafts';
 import { waitForOutboxWrites } from './outboxWrites';
 
-export interface PendingMedia { id: string; uri: string; name: string; mime: string; size?: number; error?: string; }
+export interface PendingMedia {
+  id: string;
+  uri: string;
+  name: string;
+  mime: string;
+  size?: number;
+  width?: number;
+  height?: number;
+  addedAt?: string;
+  error?: string;
+}
 
-export async function retainMedia(uri: string, name: string, mime: string, session: Session): Promise<PendingMedia> {
+const DRAFT_MEDIA_SEGMENT = 'draft-media/';
+
+/**
+ * Re-anchor stored `draft-media/...` paths to the current `FileSystem.documentDirectory`.
+ * On iOS, app updates or reinstalls can rotate the sandbox container UUID while keeping
+ * files intact inside `Documents/draft-media/`.
+ */
+export function resolvePendingMediaUri(uri: string): string {
+  if (Platform.OS === 'web' || !uri || !FileSystem.documentDirectory) return uri;
+  const idx = uri.indexOf(DRAFT_MEDIA_SEGMENT);
+  if (idx === -1) return uri;
+  const relative = uri.slice(idx);
+  const base = FileSystem.documentDirectory.endsWith('/')
+    ? FileSystem.documentDirectory
+    : `${FileSystem.documentDirectory}/`;
+  return `${base}${relative}`;
+}
+
+export async function retainMedia(
+  uri: string,
+  name: string,
+  mime: string,
+  session: Session,
+  meta?: { width?: number; height?: number },
+): Promise<PendingMedia> {
   if (!session.scope || !isCurrentSession(session)) throw new Error('请重新登录后添加附件');
   const id = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
   let retained: string;
@@ -34,7 +68,11 @@ export async function retainMedia(uri: string, name: string, mime: string, sessi
     } catch { /* File size is advisory; copy already succeeded. */ }
   }
   if (!isCurrentSession(session)) throw new Error('账号已切换');
-  return size !== undefined ? { id, uri: retained, name, mime, size } : { id, uri: retained, name, mime };
+  const result: PendingMedia = { id, uri: retained, name, mime, addedAt: new Date().toISOString() };
+  if (size !== undefined) result.size = size;
+  if (typeof meta?.width === 'number' && meta.width > 0) result.width = meta.width;
+  if (typeof meta?.height === 'number' && meta.height > 0) result.height = meta.height;
+  return result;
 }
 
 export async function uploadRetainedMedia(media: PendingMedia, session: Session, signal?: AbortSignal) {
@@ -44,13 +82,23 @@ export async function uploadRetainedMedia(media: PendingMedia, session: Session,
     if (!isCurrentSession(session)) throw new Error('账号已切换');
     return attachmentApi.uploadFile(new File([blob], media.name, { type: media.mime }), { signal, size: media.size ?? blob.size });
   }
+  let targetUri = resolvePendingMediaUri(media.uri);
   let size = media.size;
-  if (typeof FileSystem.getInfoAsync === 'function' && /^file:\/\//.test(media.uri)) {
+  if (typeof FileSystem.getInfoAsync === 'function' && /^file:\/\//.test(targetUri)) {
     let info: any;
     try {
-      info = await FileSystem.getInfoAsync(media.uri);
+      info = await FileSystem.getInfoAsync(targetUri);
     } catch {
       info = null;
+    }
+    if (info && info.exists === false && targetUri !== media.uri && /^file:\/\//.test(media.uri)) {
+      try {
+        const fallbackInfo = await FileSystem.getInfoAsync(media.uri);
+        if (fallbackInfo && fallbackInfo.exists) {
+          targetUri = media.uri;
+          info = fallbackInfo;
+        }
+      } catch { /* keep resolved check result */ }
     }
     if (info && info.exists === false) {
       throw Object.assign(new Error(`本机附件文件已丢失（${media.name}），请修改记录并重新选择或移除该附件`), {
@@ -61,9 +109,9 @@ export async function uploadRetainedMedia(media: PendingMedia, session: Session,
     if (info && typeof info.size === 'number') size = info.size;
   }
   if (signal !== undefined || size !== undefined) {
-    return attachmentApi.upload(media.uri, media.name, media.mime, { signal, size });
+    return attachmentApi.upload(targetUri, media.name, media.mime, { signal, size });
   }
-  return attachmentApi.upload(media.uri, media.name, media.mime);
+  return attachmentApi.upload(targetUri, media.name, media.mime);
 }
 
 /** Remove only our unreferenced copies, after a grace period for active saves. */

@@ -56,12 +56,13 @@ describe('PrivacySettingsScreen loading', () => {
     await mount();
     expect(AsyncStorage.multiGet).toHaveBeenCalledWith([
       'privacy_enabled', 'privacy_timeout_minutes', 'show_privacy_countdown', 'privacy_allow_compose',
-      'privacy_lock_on_launch', 'privacy_lock_on_device_lock', 'privacy_hide_app_preview', 'privacy_block_capture',
+      'privacy_lock_on_launch', 'privacy_lock_on_background', 'privacy_lock_on_device_lock', 'privacy_hide_app_preview', 'privacy_block_capture',
     ]);
     expect(switchBy('启用自动锁定')!.props.value).toBe(true);
     expect(switchBy('显示防窥倒计时')!.props.value).toBe(true);
     expect(switchBy('锁定时允许新建')!.props.value).toBe(true);
     expect(switchBy('启动时锁定')!.props.value).toBe(true);
+    expect(switchBy('切换应用时锁定')!.props.value).toBe(true);
     expect(switchBy('设备锁屏后锁定')!.props.value).toBe(true);
     expect(switchBy('隐藏后台预览')!.props.value).toBe(true);
     expect(switchBy('阻止截图与录屏')!.props.value).toBe(false);
@@ -140,6 +141,7 @@ describe('PrivacySettingsScreen loading', () => {
 describe('PrivacySettingsScreen persistence', () => {
   it.each([
     ['启动时锁定', 'privacy_lock_on_launch', false],
+    ['切换应用时锁定', 'privacy_lock_on_background', false],
     ['设备锁屏后锁定', 'privacy_lock_on_device_lock', false],
     ['隐藏后台预览', 'privacy_hide_app_preview', false],
     ['阻止截图与录屏', 'privacy_block_capture', true],

@@ -12,7 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { attachmentApi } from '../../src/services/api/mediaApi';
 import { waitForDraftWrites } from '../../src/services/drafts';
 import { getSession, setSession, clearSession } from '../../src/services/session';
-import { retainMedia, uploadRetainedMedia, pruneRetainedMedia, removeAccountDrafts } from '../../src/services/pendingMedia';
+import { retainMedia, uploadRetainedMedia, pruneRetainedMedia, removeAccountDrafts, resolvePendingMediaUri } from '../../src/services/pendingMedia';
 const originalFetch = global.fetch;
 const originalReader = (global as any).FileReader;
 afterEach(() => { global.fetch = originalFetch; (global as any).FileReader = originalReader; });
@@ -168,4 +168,24 @@ it('fails fast with local_file_missing when a native retained file no longer exi
     uploadRetainedMedia({ id: '1', uri: 'file:///missing.mp4', name: 'missing.mp4', mime: 'video/mp4' }, getSession()),
   ).rejects.toMatchObject({ code: 'local_file_missing', retryable: false });
   expect(attachmentApi.upload).not.toHaveBeenCalled();
+});
+
+it('re-anchors draft-media URIs to the current documentDirectory after iOS sandbox container rotation', async () => {
+  const scope = encodeURIComponent(getSession().scope!);
+  const staleUri = `file:///var/mobile/Containers/Data/Application/OLD-UUID/Documents/draft-media/${scope}/123_abc.jpg`;
+  const expectedUri = `file:///documents/draft-media/${scope}/123_abc.jpg`;
+  expect(resolvePendingMediaUri(staleUri)).toBe(expectedUri);
+
+  (FS.getInfoAsync as jest.Mock).mockImplementation(async (uri: string) => ({ exists: uri === expectedUri, size: 2048 }));
+  (attachmentApi.upload as jest.Mock).mockResolvedValue({ uid: 'recovered-img' });
+  const result = await uploadRetainedMedia({ id: '123_abc', uri: staleUri, name: 'photo.jpg', mime: 'image/jpeg' }, getSession());
+  expect(result).toEqual({ uid: 'recovered-img' });
+  expect(attachmentApi.upload).toHaveBeenCalledWith(expectedUri, 'photo.jpg', 'image/jpeg', { size: 2048 });
+});
+
+it('preserves optional image dimensions and addedAt metadata when retaining media', async () => {
+  const item = await retainMedia('file:///temporary/photo.jpg', 'photo.jpg', 'image/jpeg', getSession(), { width: 1200, height: 900 });
+  expect(item.width).toBe(1200);
+  expect(item.height).toBe(900);
+  expect(typeof item.addedAt).toBe('string');
 });

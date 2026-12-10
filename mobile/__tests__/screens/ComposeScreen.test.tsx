@@ -113,6 +113,7 @@ jest.mock('../../src/services/pendingMedia', () => ({
   retainMedia: (...args: any[]) => mockRetainMedia(...args),
   uploadRetainedMedia: (...args: any[]) => mockUploadRetained(...args),
   pruneRetainedMedia: (...args: any[]) => mockPruneRetained(...args),
+  resolvePendingMediaUri: (uri: string) => uri,
 }));
 jest.mock('../../src/services/submissions', () => ({
   beginSubmission: (payload: any, session?: any) => mockSubmissions.begin(payload, session),
@@ -360,7 +361,7 @@ describe('ComposeScreen drafts', () => {
     await mountCompose();
     expect(input().props.value).toBe('#存档 hello ');
     expect(hasText('公开可见')).toBe(true);
-    expect(imageCount()).toBe(1);
+    expect(imageCount()).toBe(2);
     expect(mockBuildImageSource).toHaveBeenCalledWith('file:///d1');
     expect(hasText('31.2304, 121.4737')).toBe(true);
     expect(hasText('附件已保留在本机，保存记录后后台上传')).toBe(true);

@@ -163,7 +163,20 @@ describe('privacy lifecycle safety', () => {
     expect(result.current.locked).toBe(true);
   });
 
-  it('preserves content and the deadline during transient inactive and short background transitions', async () => {
+  it('locks immediately when backgrounded while privacy mode is enabled by default, without locking on inactive', async () => {
+    const { result } = await renderReady();
+    expect(result.current.locked).toBe(false);
+    await act(async () => { for (const cb of RN.__appStateListeners) cb('inactive'); });
+    expect(result.current.locked).toBe(false);
+    await act(async () => { for (const cb of RN.__appStateListeners) cb('active'); });
+    expect(result.current.locked).toBe(false);
+    await act(async () => { for (const cb of RN.__appStateListeners) cb('background'); });
+    expect(result.current.locked).toBe(true);
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith('privacy_locked', 'true');
+  });
+
+  it('preserves content and the deadline during transient inactive and short background transitions when background lock is disabled', async () => {
+    settings.privacy_lock_on_background = 'false';
     const { result } = await renderReady();
     for (const next of ['inactive', 'active', 'background', 'active']) {
       await act(async () => { for (const cb of RN.__appStateListeners) cb(next); });
@@ -227,6 +240,7 @@ describe('privacy lifecycle safety', () => {
   });
 
   it('suspends background delivery until the resume device check finishes without unmounting content', async () => {
+    settings.privacy_lock_on_background = 'false';
     const wrapper = ({ children }: { children: React.ReactNode }) => React.createElement(PrivacyProvider, { showError }, children);
     const { result } = renderHook(usePrivacyController, { wrapper });
     await act(async () => {});
@@ -454,6 +468,7 @@ describe('privacy lifecycle safety', () => {
   });
 
   it('does not extend the inactivity deadline just by backgrounding', async () => {
+    settings.privacy_lock_on_background = 'false';
     const started = Date.now();
     await renderReady();
     await act(async () => { await jest.advanceTimersByTimeAsync(30000); });
@@ -735,6 +750,7 @@ describe('AppState transitions', () => {
 
   it('reflects elapsed background time on an unexpired foreground return', async () => {
     delete settings.privacy_timeout_minutes;
+    settings.privacy_lock_on_background = 'false';
     const { result } = await renderReady();
     await fireAppState('background');
     jest.setSystemTime(Date.now() + 20000);

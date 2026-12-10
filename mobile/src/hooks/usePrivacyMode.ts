@@ -80,6 +80,7 @@ function useOwnedPrivacyMode(options: UsePrivacyModeOptions, active: boolean, pu
   const initialAuthentication = useRef(authenticatedThisLaunch);
   const isLocked = useRef(true);
   const enabledRef = useRef(true);
+  const lockOnBackground = useRef(true);
   const lockOnDeviceLock = useRef(true);
   const deviceRevision = useRef<number | null>(null);
   const deviceLocked = useRef(false);
@@ -142,10 +143,11 @@ function useOwnedPrivacyMode(options: UsePrivacyModeOptions, active: boolean, pu
     const session = getSession();
     const firstLoad = !initialized.current;
     try {
-      const [t, c, e, ac, launch, device, savedLock, saved] = await boundedRead(Promise.all([
+      const [t, c, e, ac, launch, bgLock, device, savedLock, saved] = await boundedRead(Promise.all([
         AsyncStorage.getItem('privacy_timeout_minutes'), AsyncStorage.getItem('show_privacy_countdown'),
         AsyncStorage.getItem('privacy_enabled'), AsyncStorage.getItem('privacy_allow_compose'),
-        AsyncStorage.getItem('privacy_lock_on_launch'), AsyncStorage.getItem('privacy_lock_on_device_lock'),
+        AsyncStorage.getItem('privacy_lock_on_launch'), AsyncStorage.getItem('privacy_lock_on_background'),
+        AsyncStorage.getItem('privacy_lock_on_device_lock'),
         firstLoad ? AsyncStorage.getItem('privacy_locked') : Promise.resolve(null),
         firstLoad ? AsyncStorage.getItem('privacy_last_active') : Promise.resolve(null),
       ]));
@@ -153,6 +155,7 @@ function useOwnedPrivacyMode(options: UsePrivacyModeOptions, active: boolean, pu
       const minutes = Number(t || 5);
       timeoutMins.current = Number.isFinite(minutes) ? Math.min(60, Math.max(1, minutes)) : 5;
       enabledRef.current = e !== 'false';
+      lockOnBackground.current = bgLock !== 'false';
       lockOnDeviceLock.current = device !== 'false';
       setSettingsError(false);
       setPrivacyEnabled(enabledRef.current);
@@ -290,6 +293,9 @@ function useOwnedPrivacyMode(options: UsePrivacyModeOptions, active: boolean, pu
           authVersion.current += 1;
           setUnlocking(false);
           if (publish) setHistoryPrivacySuspended(true);
+          if (readyRef.current && enabledRef.current && lockOnBackground.current && !isLocked.current) {
+            setLocked(true);
+          }
         }
       } else if (next === 'active') {
         backgrounded.current = false;
