@@ -38,7 +38,7 @@ it('exposes the desktop bridge under the window.desktop key', async () => {
   await loadApi();
   expect(Object.keys(ipc.exposed)).toEqual(['desktop']);
   const api = ipc.exposed['desktop'] as Record<string, Record<string, unknown>>;
-  expect(Object.keys(api).sort()).toEqual(['auth', 'ball', 'compose', 'login', 'quit', 'settings', 'shell', 'updates']);
+  expect(Object.keys(api).sort()).toEqual(['auth', 'ball', 'compose', 'login', 'preview', 'quit', 'settings', 'shell', 'updates']);
 });
 
 it.each([

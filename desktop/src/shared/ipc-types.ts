@@ -1,3 +1,31 @@
+export interface LogEntry {
+  timestamp: number;
+  level: 'info' | 'error' | 'warn';
+  message: string;
+}
+
+export interface HotkeyConfig {
+  toggleCompose: string;
+  toggleBall: string;
+  newBBTalk: string;
+}
+
+export interface HotkeyStatus {
+  toggleCompose: boolean;
+  toggleBall: boolean;
+  newBBTalk: boolean;
+}
+
+export interface DesktopPreferences {
+  autoStart: boolean;
+  submitShortcut: 'enter' | 'mod+enter';
+  autoHideAfterPublish: boolean;
+  notifyOnPublish: boolean;
+  ballVisible: boolean;
+  hotkeys: HotkeyConfig;
+  hotkeyStatus: HotkeyStatus;
+}
+
 export interface UpdateState {
   status: 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'installing' | 'current' | 'error' | 'unsupported' | 'unpublished';
   version?: string;
@@ -70,6 +98,9 @@ export interface BallApi {
   savePosition(x: number, y: number): Promise<void>;
   /** 订阅显示器变化导致的 overlay 重建 */
   onOverlayInfo(cb: (info: OverlayInfo) => void): () => void;
+  /** 设置悬浮球显隐（持久化） */
+  setVisible(visible: boolean): Promise<void>;
+  getVisible(): Promise<boolean>;
 }
 
 export interface ShellApi {
@@ -103,6 +134,21 @@ export interface ComposeApi {
   getVisibility(): Promise<'public' | 'private'>;
   setVisibility(visibility: 'public' | 'private'): Promise<void>;
   openFileDialog(): Promise<string[]>;
+  listTags(): Promise<string[]>;
+  notifyPublish(message: string): Promise<void>;
+  openImagePreview(session: SubmissionSession, id: string, title?: string): Promise<void>;
+}
+
+export interface ImagePreviewPayload {
+  bytes: Uint8Array;
+  mimeType: string;
+  title: string;
+}
+
+export interface PreviewApi {
+  getImage(): Promise<ImagePreviewPayload | null>;
+  onImageChanged(cb: (payload: ImagePreviewPayload) => void): () => void;
+  close(): Promise<void>;
 }
 
 export interface AuthApi {
@@ -132,6 +178,7 @@ export interface DesktopApi {
   shell: ShellApi;
   login: LoginApi;
   settings: SettingsApi;
+  preview: PreviewApi;
   quit(): Promise<void>;
 }
 
@@ -145,6 +192,13 @@ export interface SettingsApi {
   saveServer(apiUrl: string): Promise<void>;
   show(): Promise<void>;
   hide(): Promise<void>;
+  getPreferences(): Promise<DesktopPreferences>;
+  updatePreferences(patch: Partial<Omit<DesktopPreferences, 'hotkeyStatus'>>): Promise<DesktopPreferences>;
+  onPreferencesChanged(cb: (prefs: DesktopPreferences) => void): () => void;
+  getLogs(): Promise<LogEntry[]>;
+  addLog(level: LogEntry['level'], message: string): Promise<void>;
+  clearLogs(): Promise<void>;
+  onLogsChanged(cb: (logs: LogEntry[]) => void): () => void;
 }
 
 declare global {

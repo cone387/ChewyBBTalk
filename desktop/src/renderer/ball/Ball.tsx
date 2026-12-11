@@ -93,7 +93,27 @@ export function Ball() {
   const [ready, setReady] = useState(false);
   const [initialPos, setInitialPos] = useState<{ x: number; y: number } | null>(null);
   const [menuVisible, setMenuVisible] = useState(false);
+  const [badge, setBadge] = useState<'update' | 'offline' | 'signed-out' | null>(null);
   const menuVisibleRef = useRef(false);
+
+  // Subscribe to auth & update status for subtle badge indicator
+  useEffect(() => {
+    let active = true;
+    let authStatus: string = 'authenticated';
+    let updateStatus: string = 'idle';
+    const sync = () => {
+      if (!active) return;
+      if (updateStatus === 'downloaded') setBadge('update');
+      else if (authStatus === 'offline') setBadge('offline');
+      else if (authStatus === 'expired' || authStatus === 'signed-out') setBadge('signed-out');
+      else setBadge(null);
+    };
+    void window.desktop.auth?.getState?.().then(s => { authStatus = s.status; sync(); }).catch(() => {});
+    void window.desktop.updates?.getState?.().then(u => { updateStatus = u.status; sync(); }).catch(() => {});
+    const offAuth = window.desktop.auth?.onStateChanged?.(s => { authStatus = s.status; sync(); });
+    const offUpdate = window.desktop.updates?.onChanged?.(u => { updateStatus = u.status; sync(); });
+    return () => { active = false; offAuth?.(); offUpdate?.(); };
+  }, []);
 
   // Keep ref in sync for use in mousemove handler
   useEffect(() => {
@@ -426,6 +446,13 @@ export function Ball() {
             aria-label="BBTalk"
           >
             <img src={logoUrl} alt="" draggable={false} style={{ width: '100%', height: '100%', pointerEvents: 'none' }} />
+            {badge && (
+              <span
+                className={`ball-badge ball-badge-${badge}`}
+                title={badge === 'update' ? '有新版本可更新' : badge === 'offline' ? '当前离线' : '未登录'}
+                aria-hidden="true"
+              />
+            )}
           </div>
           <BallMenu
             visible={menuVisible}
@@ -433,6 +460,13 @@ export function Ball() {
             ballY={visualPosRef.current.y}
             overlayWidth={overlayInfo.overlay.width}
             overlayHeight={overlayInfo.overlay.height}
+            bounds={(() => {
+              const d = findDisplayForPoint(overlayInfo, visualPosRef.current.x + 28, visualPosRef.current.y + 28);
+              if (!d) return undefined;
+              const minX = d.x - overlayInfo.overlay.x;
+              const minY = d.y - overlayInfo.overlay.y;
+              return { minX, minY, maxX: minX + d.width, maxY: minY + d.height };
+            })()}
             onClose={() => setMenuVisible(false)}
           />
         </>

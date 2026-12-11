@@ -12,6 +12,10 @@ const state = vi.hoisted(() => {
     passthrough: vi.fn(),
     resize: vi.fn(),
     suspended: false,
+    userVisible: true,
+    setUserVisible: vi.fn((v: boolean) => { state.userVisible = v; }),
+    storeSet: vi.fn(),
+    refreshTray: vi.fn(),
     ballState: { position: null } as any,
     setPosition: vi.fn(),
     openExternal: vi.fn(),
@@ -32,10 +36,16 @@ vi.mock('../../windows/ballWindow', () => ({
   resizeOverlayToDisplays: state.resize,
   setBallMousePassthrough: state.passthrough,
   isBallSuspended: () => state.suspended,
+  isBallUserVisible: () => state.userVisible,
+  setBallUserVisible: (v: boolean) => state.setUserVisible(v),
 }));
 vi.mock('../../store', () => ({
   getBallState: () => state.ballState,
   setBallPosition: state.setPosition,
+  store: { set: (...args: unknown[]) => state.storeSet(...args) },
+}));
+vi.mock('../../tray', () => ({
+  refreshTrayMenu: () => state.refreshTray(),
 }));
 
 const call = (channel: string, ...args: unknown[]) => state.handlers.get(channel)!(null, ...args);

@@ -1,15 +1,31 @@
 /**
  * Compose 编辑窗口组件。
- * Integrates: tag parsing, visibility cycling, file uploads (button/drag/paste),
- * file previews, auto-resize, and enriched publish payload.
+ * Integrates: tag parsing & autocomplete, visibility cycling, file uploads (button/drag/paste),
+ * file previews, auto-resize, configurable submit shortcut, and enriched publish payload.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { parseTags, parseAndClean } from './tagParser';
 import { nextVisibility, visibilityLabel, Visibility } from './visibilityCycle';
 import { AttachmentPreview } from './AttachmentPreview';
-import type { UploadItem, AuthState } from '../../shared/ipc-types';
+import type { UploadItem, AuthState, DesktopPreferences } from '../../shared/ipc-types';
 import type { SubmissionSnapshot } from '../../shared/ipc-types';
 import logoUrl from '../../../resources/icon.png';
+
+interface TagQuery {
+  start: number;
+  end: number;
+  query: string;
+}
+
+function detectTagQuery(text: string, cursor: number): TagQuery | null {
+  if (cursor < 1 || cursor > text.length) return null;
+  const before = text.slice(0, cursor);
+  const match = /(?:^|[\s\n])#([^\s#]*)$/.exec(before);
+  if (!match) return null;
+  const query = match[1];
+  const hashIndex = before.lastIndexOf('#');
+  return { start: hashIndex, end: cursor, query };
+}
 
 export function ComposeWindow() {
   // Core state
@@ -19,8 +35,13 @@ export function ComposeWindow() {
   const refreshId = useRef(0);
   const [content, setContent] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [toast, setToast] = useState<{ kind: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [toast, setToast] = useState<{ kind: 'success' | 'error' | 'info'; text: string; action?: { label: string; onClick: () => void } } | null>(null);
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
+
+  // Preferences
+  const [submitShortcut, setSubmitShortcut] = useState<'enter' | 'mod+enter'>('enter');
+  const [autoHideAfterPublish, setAutoHideAfterPublish] = useState(false);
+  const [notifyOnPublish, setNotifyOnPublish] = useState(false);
 
   // Upload / visibility / tags state
   const [uploadedFiles, setUploadedFiles] = useState<UploadItem[]>([]);
@@ -33,15 +54,27 @@ export function ComposeWindow() {
   const [pinned, setPinned] = useState(false);
   const [visibility, setVisibility] = useState<Visibility>('private');
   const [tags, setTags] = useState<string[]>([]);
+  const [knownTags, setKnownTags] = useState<string[]>([]);
+  const [tagQuery, setTagQuery] = useState<TagQuery | null>(null);
+  const [suggestIndex, setSuggestIndex] = useState(0);
   const [isDragOver, setIsDragOver] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const lastWindowHeight = useRef(0);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const toastTimerRef = useRef<number | null>(null);
   const isComposingRef = useRef(false);
   const mountedRef = useRef(false);
+
+  const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || '');
+
+  const applyPreferences = useCallback((prefs: DesktopPreferences) => {
+    setSubmitShortcut(prefs.submitShortcut === 'mod+enter' ? 'mod+enter' : 'enter');
+    setAutoHideAfterPublish(Boolean(prefs.autoHideAfterPublish));
+    setNotifyOnPublish(Boolean(prefs.notifyOnPublish));
+  }, []);
 
   useEffect(() => {
     const focusInput = () => {
@@ -53,6 +86,18 @@ export function ComposeWindow() {
     window.addEventListener('focus', focusInput);
     return () => { unsubscribe(); window.removeEventListener('focus', focusInput); };
   }, []);
+
+  // Load and subscribe to desktop preferences
+  useEffect(() => {
+    let active = true;
+    void window.desktop.settings?.getPreferences?.().then(prefs => {
+      if (active && prefs) applyPreferences(prefs);
+    }).catch(() => {});
+    const unsub = window.desktop.settings?.onPreferencesChanged?.(prefs => {
+      if (active && prefs) applyPreferences(prefs);
+    });
+    return () => { active = false; unsub?.(); };
+  }, [applyPreferences]);
 
   // Refresh session and pending receipt when the window returns to the foreground.
   useEffect(() => {
@@ -68,7 +113,12 @@ export function ComposeWindow() {
           setContent(draft); contentRef.current = draft; setUploadedFiles([]); setTags([]);
         }
         snapshotRef.current = next; setSnapshot(next); setLoggedIn(Boolean(next)); mountedRef.current = true;
-        if (next) setUploadedFiles(await window.desktop.compose.listUploads(next.session));
+        if (next) {
+          setUploadedFiles(await window.desktop.compose.listUploads(next.session));
+          void window.desktop.compose.listTags?.().then(list => {
+            if (!disposed && Array.isArray(list)) setKnownTags(list);
+          }).catch(() => {});
+        }
         if (next?.intent?.state === 'pending' && !operationRef.current) {
           try {
             const intent = await window.desktop.compose.recoverSubmission(next.session, false);
@@ -135,13 +185,14 @@ export function ComposeWindow() {
         textarea.style.overflowY = 'hidden';
         textarea.style.height = '0px';
         const natural = textarea.scrollHeight;
-        const textHeight = Math.max(42, Math.min(Math.max(63, natural), 300, 500 - fixedHeight - 20));
+        const textHeight = Math.max(42, Math.min(Math.max(72, natural), 420, 640 - fixedHeight - 20));
         textarea.style.height = `${textHeight}px`;
         textarea.style.overflowY = natural > textHeight ? 'auto' : 'hidden';
-        const height = Math.max(160, Math.min(500, Math.ceil(fixedHeight + textHeight + 20)));
+        const height = Math.max(180, Math.min(640, Math.ceil(fixedHeight + textHeight + 20)));
         if (height !== lastWindowHeight.current) {
           lastWindowHeight.current = height;
-          void window.desktop.compose.resize(440, height);
+          const targetWidth = Math.max(520, window.innerWidth || 520);
+          void window.desktop.compose.resize(targetWidth, height);
         }
       });
     };
@@ -151,12 +202,25 @@ export function ComposeWindow() {
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, [content, tags, uploadedFiles, snapshot?.intent?.state, loggedIn, authState?.status]);
 
+  const tagSuggestions = useMemo(() => {
+    if (!tagQuery || !knownTags.length) return [];
+    const q = tagQuery.query.toLowerCase();
+    return knownTags
+      .filter(name => !tags.includes(name) && (!q || name.toLowerCase().includes(q)))
+      .slice(0, 6);
+  }, [tagQuery, knownTags, tags]);
+
+  useEffect(() => {
+    setSuggestIndex(0);
+  }, [tagQuery?.query]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         if (previewImage) setPreviewImage(null);
+        else if (tagQuery && tagSuggestions.length > 0) setTagQuery(null);
         else window.desktop.compose.hide();
       }
     };
@@ -171,10 +235,10 @@ export function ComposeWindow() {
   }, [content]);
 
   // Toast helper
-  const showToastMsg = (kind: 'success' | 'error' | 'info', text: string) => {
+  const showToastMsg = (kind: 'success' | 'error' | 'info', text: string, action?: { label: string; onClick: () => void }) => {
     if (toastTimerRef.current != null) window.clearTimeout(toastTimerRef.current);
-    setToast({ kind, text });
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2500);
+    setToast({ kind, text, action });
+    toastTimerRef.current = window.setTimeout(() => setToast(null), action ? 3500 : 2500);
   };
 
   // Visibility toggle
@@ -194,12 +258,32 @@ export function ComposeWindow() {
     const prefix = charBefore !== ' ' && charBefore !== '\n' && start > 0 ? ' #' : '#';
     const newContent = text.substring(0, start) + prefix + text.substring(textarea.selectionEnd);
     setContent(newContent);
+    const newPos = start + prefix.length;
+    setTagQuery(detectTagQuery(newContent, newPos));
     setTimeout(() => {
-      const newPos = start + prefix.length;
       textarea.focus();
       textarea.setSelectionRange(newPos, newPos);
     }, 0);
   };
+
+  const applyTagSuggestion = useCallback((tagName: string) => {
+    if (!tagQuery) return;
+    const before = content.slice(0, tagQuery.start);
+    const after = content.slice(tagQuery.end);
+    const insert = `#${tagName} `;
+    const next = before + insert + after.replace(/^\s+/, '');
+    contentRef.current = next;
+    setContent(next);
+    setTagQuery(null);
+    const nextPos = before.length + insert.length;
+    setTimeout(() => {
+      const textarea = textareaRef.current;
+      if (textarea) {
+        textarea.focus();
+        textarea.setSelectionRange(nextPos, nextPos);
+      }
+    }, 0);
+  }, [content, tagQuery]);
 
   // File upload helper
   const handleUploadFiles = (files: File[]) => {
@@ -220,6 +304,7 @@ export function ComposeWindow() {
     void task.finally(() => { stagingTasks.current.delete(task); setStaging(stagingTasks.current.size > 0); });
   };
 
+  const handleImageClick = () => { imageInputRef.current?.click(); };
   const handleAttachClick = () => { fileInputRef.current?.click(); };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -253,25 +338,22 @@ export function ComposeWindow() {
     if (files.length > 0) handleUploadFiles(files);
   };
 
-  // Clipboard paste
+  // Clipboard paste (supports multiple images & files)
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const items = e.clipboardData?.items;
     if (!items) return;
+    const files: File[] = [];
     for (let i = 0; i < items.length; i++) {
-      if (items[i].type.startsWith('image/')) {
-        e.preventDefault();
-        const file = items[i].getAsFile();
-        if (file) { showToastMsg('info', '正在上传剪贴板图片…'); handleUploadFiles([file]); }
-        return;
+      const item = items[i];
+      if (item.kind === 'file' || item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) files.push(file);
       }
     }
-  };
-
-  // Textarea keydown: Enter = publish, Shift+Enter = newline
-  const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !isComposingRef.current && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+    if (files.length > 0) {
       e.preventDefault();
-      publish();
+      showToastMsg('info', files.length > 1 ? `正在上传 ${files.length} 个剪贴板文件…` : '正在上传剪贴板图片…');
+      handleUploadFiles(files);
     }
   };
 
@@ -291,14 +373,16 @@ export function ComposeWindow() {
     } catch (error) { showToastMsg('error', error instanceof Error ? error.message : '核对失败，原提交已保留'); }
     finally { operationRef.current = false; setSubmitting(false); }
   };
+
   const publish = useCallback(async () => {
     if (!content.trim() || operationRef.current || isUploading) return;
     if (!loggedIn || !snapshot) { window.desktop.login.show(); return; }
-    operationRef.current = true; setSubmitting(true);
+    operationRef.current = true; setSubmitting(true); setTagQuery(null);
     try {
-      const { tags: parsedTags, cleanedContent } = parseAndClean(content);
+      const { tags: parsedTags, cleanedContent } = parseAndClean(content, { includeTrailing: true });
+      const finalContent = cleanedContent || content.trim();
       const intent = await window.desktop.compose.publishSubmission(snapshot.session, {
-        content: cleanedContent, tags: parsedTags,
+        content: finalContent, tags: parsedTags,
         attachments: uploadedFiles.filter(f => f.uid).map(f => ({ uid: f.uid! })), visibility,
         context: { source: { client: 'Desktop', platform: navigator.platform } },
       });
@@ -315,11 +399,25 @@ export function ComposeWindow() {
       }
       snapshotRef.current = { ...snapshot, intent: undefined };
       setSnapshot(snapshotRef.current);
-      showToastMsg('success', '已发布');
+      if (notifyOnPublish) {
+        void window.desktop.compose.notifyPublish?.(finalContent.slice(0, 60));
+      }
+      showToastMsg('success', '已发布', {
+        label: '在 Web 查看',
+        onClick: () => {
+          void window.desktop.compose.getApiUrl().then(url => window.desktop.shell?.openExternal?.(url));
+        },
+      });
       setContent(''); contentRef.current = ''; setUploadedFiles([]); setTags([]);
-      setTimeout(() => textareaRef.current?.focus(), 100);
+      if (autoHideAfterPublish) {
+        window.setTimeout(() => { void window.desktop.compose.hide(); }, 450);
+      } else {
+        setTimeout(() => textareaRef.current?.focus(), 100);
+      }
     } catch (error) {
-      showToastMsg('error', error instanceof Error ? error.message : '发布失败，内容已保留');
+      const msg = error instanceof Error ? error.message : '发布失败，内容已保留';
+      showToastMsg('error', msg);
+      void window.desktop.settings?.addLog?.('error', `发布失败：${msg}`);
       try {
         const next = await window.desktop.compose.submissionSnapshot();
         if (next?.session.scope === snapshot.session.scope && next.session.generation === snapshot.session.generation) {
@@ -327,25 +425,66 @@ export function ComposeWindow() {
         }
       } catch { /* Leave input untouched if persistence cannot be read. */ }
     } finally { operationRef.current = false; setSubmitting(false); }
-  }, [content, loggedIn, snapshot, uploadedFiles, visibility, isUploading]);
+  }, [content, loggedIn, snapshot, uploadedFiles, visibility, isUploading, notifyOnPublish, autoHideAfterPublish]);
+
+  // Textarea keydown: tag autocomplete navigation + configurable publish shortcut
+  const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (tagQuery && tagSuggestions.length > 0 && !isComposingRef.current && !e.nativeEvent.isComposing) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSuggestIndex(i => (i + 1) % tagSuggestions.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSuggestIndex(i => (i - 1 + tagSuggestions.length) % tagSuggestions.length);
+        return;
+      }
+      if (e.key === 'Tab' || e.key === 'Enter') {
+        e.preventDefault();
+        applyTagSuggestion(tagSuggestions[suggestIndex] || tagSuggestions[0]);
+        return;
+      }
+    }
+
+    if (e.key === 'Enter' && !isComposingRef.current && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+      const isModEnter = e.ctrlKey || e.metaKey;
+      const shouldPublish = submitShortcut === 'mod+enter' ? isModEnter : (!e.shiftKey && !isModEnter);
+      if (shouldPublish) {
+        e.preventDefault();
+        void publish();
+      }
+    }
+  };
 
   // Loading state
   if (loggedIn === null) {
     return (
       <div className="compose-root">
-        <div style={{ flex: 1, display: 'grid', placeItems: 'center', color: '#9CA3AF', fontSize: 13 }}>加载中…</div>
+        <div className="compose-loading">加载中…</div>
       </div>
     );
   }
 
+  const shortcutHint = submitShortcut === 'mod+enter' ? (isMac ? '⌘⏎' : 'Ctrl+⏎') : '⏎';
+  const publishDisabled = !content.trim() || submitting || isUploading;
+  const publishTitle = !content.trim() && uploadedFiles.length > 0
+    ? '请补充一点文字说明后再发布'
+    : `发布 (${shortcutHint})`;
+
   return (
-    <div className="compose-root" style={{ pointerEvents: submitting ? 'none' : 'auto' }} onDragEnter={handleDragEnter} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
+    <div className="compose-root" onDragEnter={handleDragEnter} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
       <header className="compose-titlebar">
         <img className="titlebar-logo" src={logoUrl} alt="" width="16" height="16" draggable={false} />
         <div className="titlebar-spacer" />
         <button className="titlebar-btn pin-btn" aria-label="固定置顶" aria-pressed={pinned} title={pinned ? '取消置顶' : '固定置顶'} onClick={() => {
           void window.desktop.compose.setPinned(!pinned).then(() => setPinned(!pinned));
-        }}>{pinned ? '已置顶' : '置顶'}</button>
+        }}>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill={pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 17v5M9 10.76a2 2 0 01-1.11 1.79l-1.78.9A2 2 0 005 15.24V16h14v-.76a2 2 0 00-1.11-1.79l-1.78-.9A2 2 0 0115 10.76V6a1 1 0 011-1h1V3H7v2h1a1 1 0 011 1z" />
+          </svg>
+          <span>{pinned ? '已置顶' : '置顶'}</span>
+        </button>
         <button className="titlebar-btn" onClick={() => window.desktop.settings.show()} title="设置" aria-label="设置">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="3" />
@@ -368,16 +507,46 @@ export function ComposeWindow() {
           ref={textareaRef}
           className="compose-textarea"
           value={content}
-          onChange={(e) => { contentRef.current = e.target.value; setContent(e.target.value); }}
+          onChange={(e) => {
+            const value = e.target.value;
+            contentRef.current = value;
+            setContent(value);
+            if (!isComposingRef.current) {
+              setTagQuery(detectTagQuery(value, e.target.selectionStart ?? value.length));
+            }
+          }}
           onKeyDown={handleTextareaKeyDown}
           onPaste={handlePaste}
+          onBlur={() => { window.setTimeout(() => setTagQuery(null), 120); }}
           onCompositionStart={() => { isComposingRef.current = true; }}
-          onCompositionEnd={(e) => { isComposingRef.current = false; setContent((e.target as HTMLTextAreaElement).value); }}
+          onCompositionEnd={(e) => {
+            isComposingRef.current = false;
+            const target = e.target as HTMLTextAreaElement;
+            setContent(target.value);
+            setTagQuery(detectTagQuery(target.value, target.selectionStart ?? target.value.length));
+          }}
           placeholder="你要BB什么？"
           spellCheck={false}
           rows={3}
         />
       </main>
+
+      {tagQuery && tagSuggestions.length > 0 && (
+        <div className="tag-suggest-list" role="listbox" aria-label="标签补全">
+          {tagSuggestions.map((name, idx) => (
+            <button
+              key={name}
+              type="button"
+              role="option"
+              aria-selected={idx === suggestIndex}
+              className={`tag-suggest-item ${idx === suggestIndex ? 'active' : ''}`}
+              onMouseDown={(e) => { e.preventDefault(); applyTagSuggestion(name); }}
+            >
+              #{name}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* File preview area */}
       {uploadedFiles.length > 0 && (
@@ -387,7 +556,21 @@ export function ComposeWindow() {
               <button className="file-preview-remove" onClick={() => handleRemoveFile(file.id)} aria-label={`移除 ${file.name}`}>
                 <svg width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M1 1l6 6M7 1l-6 6" /></svg>
               </button>
-              {snapshot && <AttachmentPreview item={file} session={snapshot.session} onPreview={setPreviewImage} />}
+              {snapshot && (
+                <AttachmentPreview
+                  item={file}
+                  session={snapshot.session}
+                  onPreview={(fallbackUrl) => {
+                    if (window.desktop.compose.openImagePreview) {
+                      void window.desktop.compose.openImagePreview(snapshot.session, file.id, file.name).catch(() => {
+                        setPreviewImage(fallbackUrl);
+                      });
+                    } else {
+                      setPreviewImage(fallbackUrl);
+                    }
+                  }}
+                />
+              )}
               <span className="file-preview-name" title={file.name}>{file.name}</span>
               <div className={`upload-status upload-${file.status}`} role="status">
                 {file.status === 'uploaded' ? '已上传' : file.status === 'uploading' ? '上传中…' : file.status === 'queued' ? '等待上传' : '上传失败'}
@@ -424,7 +607,7 @@ export function ComposeWindow() {
         <button className="tool-btn" title="添加标签" onClick={handleTagButtonClick}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><path d="M5.5 1.5L4 14.5M12 1.5l-1.5 13M1.5 5.5h13M1.5 10.5h13" /></svg>
         </button>
-        <button className="tool-btn" title="上传图片" onClick={handleAttachClick} disabled={isUploading}>
+        <button className="tool-btn" title="上传图片" onClick={handleImageClick} disabled={staging}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.5" /><circle cx="5.5" cy="6.5" r="1.5" /><path d="M14 11l-3-3-2 2-2-2-5 5" /></svg>
         </button>
         <button className="tool-btn" title="上传附件" onClick={handleAttachClick} disabled={staging}>
@@ -434,25 +617,32 @@ export function ComposeWindow() {
         <div className="toolbar-spacer" />
         {content.length > 0 && <span className="char-count">{content.length} 字</span>}
         {loggedIn ? (
-          <button className="publish-btn" onClick={publish} disabled={!content.trim() || submitting || isUploading}>
-            {submitting ? '…' : '发布'}<span className="hint">⏎</span>
+          <button className="publish-btn" onClick={publish} disabled={publishDisabled} title={publishTitle}>
+            {submitting ? '…' : '发布'}<span className="hint">{shortcutHint}</span>
           </button>
         ) : (
           <button className="publish-btn login-btn" onClick={() => window.desktop.login.show()}>登录</button>
         )}
       </footer>
 
-      <input ref={fileInputRef} type="file" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.zip,.rar" style={{ display: 'none' }} onChange={handleFileInputChange} />
+      <input ref={imageInputRef} type="file" multiple accept="image/*" style={{ display: 'none' }} onChange={handleFileInputChange} />
+      <input ref={fileInputRef} type="file" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.zip,.rar,.md" style={{ display: 'none' }} onChange={handleFileInputChange} />
 
-      {toast && <div className={`toast ${toast.kind}`}>{toast.text}</div>}
+      {toast && (
+        <div className={`toast ${toast.kind}`}>
+          <span>{toast.text}</span>
+          {toast.action && (
+            <button type="button" className="toast-action" onClick={toast.action.onClick}>{toast.action.label}</button>
+          )}
+        </div>
+      )}
       {isDragOver && <div className="drag-overlay"><span>松开以上传文件</span></div>}
       {previewImage && (
         <div className="image-preview-overlay" onClick={() => setPreviewImage(null)}>
+          <button type="button" className="image-preview-close" aria-label="关闭预览" onClick={() => setPreviewImage(null)}>×</button>
           <img src={previewImage} className="image-preview-img" onClick={(e) => e.stopPropagation()} alt="预览" />
         </div>
       )}
-
-      {/* Login is now a separate window — opened via window.desktop.login.show() */}
     </div>
   );
 }

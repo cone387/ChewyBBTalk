@@ -32,6 +32,8 @@ const api: DesktopApi = {
       ipcRenderer.on('ball:overlay-info', listener);
       return () => ipcRenderer.off('ball:overlay-info', listener);
     },
+    setVisible: (visible: boolean) => ipcRenderer.invoke('ball:set-visible', visible),
+    getVisible: () => ipcRenderer.invoke('ball:get-visible'),
   },
   compose: {
     onFocusRequested: cb => {
@@ -79,6 +81,9 @@ const api: DesktopApi = {
     setVisibility: (visibility: 'public' | 'private') =>
       ipcRenderer.invoke('compose:set-visibility', visibility),
     openFileDialog: () => ipcRenderer.invoke('compose:open-file-dialog'),
+    listTags: () => ipcRenderer.invoke('compose:list-tags'),
+    notifyPublish: (message: string) => ipcRenderer.invoke('compose:notify-publish', message),
+    openImagePreview: (session, id, title) => ipcRenderer.invoke('compose:open-image-preview', session, id, title),
   },
   auth: {
     browserLogin: (apiUrl) => ipcRenderer.invoke('auth:browser-login', apiUrl),
@@ -109,6 +114,30 @@ const api: DesktopApi = {
     saveServer: apiUrl => ipcRenderer.invoke('settings:save-server', apiUrl),
     show: () => ipcRenderer.invoke('settings:show'),
     hide: () => ipcRenderer.invoke('settings:hide'),
+    getPreferences: () => ipcRenderer.invoke('settings:get-preferences'),
+    updatePreferences: patch => ipcRenderer.invoke('settings:update-preferences', patch),
+    onPreferencesChanged: cb => {
+      const listener = (_: unknown, prefs: Parameters<typeof cb>[0]) => cb(prefs);
+      ipcRenderer.on('settings:preferences-changed', listener);
+      return () => { ipcRenderer.off('settings:preferences-changed', listener); };
+    },
+    getLogs: () => ipcRenderer.invoke('logs:list'),
+    addLog: (level, message) => ipcRenderer.invoke('logs:add', level, message),
+    clearLogs: () => ipcRenderer.invoke('logs:clear'),
+    onLogsChanged: cb => {
+      const listener = (_: unknown, logs: Parameters<typeof cb>[0]) => cb(logs);
+      ipcRenderer.on('logs:changed', listener);
+      return () => { ipcRenderer.off('logs:changed', listener); };
+    },
+  },
+  preview: {
+    getImage: () => ipcRenderer.invoke('preview:get-image'),
+    onImageChanged: cb => {
+      const listener = (_: unknown, payload: Parameters<typeof cb>[0]) => cb(payload);
+      ipcRenderer.on('preview:image-changed', listener);
+      return () => { ipcRenderer.off('preview:image-changed', listener); };
+    },
+    close: () => ipcRenderer.invoke('preview:close'),
   },
   quit: () => ipcRenderer.invoke('app:quit'),
 };

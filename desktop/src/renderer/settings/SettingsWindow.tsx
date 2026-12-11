@@ -1,16 +1,38 @@
 /**
- * 独立设置窗口 — 左侧导航 + 右侧内容（参考 ChouYu 项目）
+ * 独立设置窗口 — 左侧导航 + 右侧内容
  */
 import { useEffect, useState } from 'react';
-import type { AuthState, UpdateState } from '../../shared/ipc-types';
+import type { AuthState, DesktopPreferences, HotkeyConfig, LogEntry, UpdateState } from '../../shared/ipc-types';
 import logoUrl from '../../../resources/icon.png';
 
 type NavKey = 'general' | 'account' | 'logs' | 'about';
+type HotkeyField = keyof HotkeyConfig;
 
-interface LogEntry {
-  timestamp: number;
-  level: 'info' | 'error' | 'warn';
-  message: string;
+const DEFAULT_PREFS: DesktopPreferences = {
+  autoStart: false,
+  submitShortcut: 'enter',
+  autoHideAfterPublish: false,
+  notifyOnPublish: false,
+  ballVisible: true,
+  hotkeys: {
+    toggleCompose: 'Alt+B',
+    toggleBall: 'CommandOrControl+Shift+B',
+    newBBTalk: 'CommandOrControl+Shift+N',
+  },
+  hotkeyStatus: { toggleCompose: true, toggleBall: true, newBBTalk: true },
+};
+
+function eventToAccelerator(e: React.KeyboardEvent): string | null {
+  const key = e.key;
+  if (['Control', 'Shift', 'Alt', 'Meta'].includes(key)) return null;
+  const parts: string[] = [];
+  if (e.ctrlKey || e.metaKey) parts.push('CommandOrControl');
+  if (e.altKey) parts.push('Alt');
+  if (e.shiftKey) parts.push('Shift');
+  if (!parts.length) return null;
+  const normalized = key.length === 1 ? key.toUpperCase() : key;
+  parts.push(normalized);
+  return parts.join('+');
 }
 
 export function SettingsWindow() {
@@ -22,7 +44,26 @@ export function SettingsWindow() {
   const [authState, setAuthState] = useState<AuthState | null>(null);
   const [version, setVersion] = useState('');
   const [updateState, setUpdateState] = useState<UpdateState>({ status: 'idle' });
+  const [prefs, setPrefs] = useState<DesktopPreferences>(DEFAULT_PREFS);
+  const [recordingHotkey, setRecordingHotkey] = useState<HotkeyField | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [copiedLogs, setCopiedLogs] = useState(false);
+
+  // Esc closes settings window (unless recording a hotkey)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (recordingHotkey) {
+          setRecordingHotkey(null);
+          return;
+        }
+        e.preventDefault();
+        void window.desktop.settings.hide();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [recordingHotkey]);
 
   useEffect(() => {
     const off = window.desktop.updates.onChanged(setUpdateState);
@@ -31,27 +72,59 @@ export function SettingsWindow() {
   }, []);
 
   useEffect(() => {
-    window.desktop.compose.getApiUrl().then(setApiUrl);
+    void window.desktop.compose.getApiUrl().then(setApiUrl);
     void window.desktop.settings.getVersion().then(setVersion);
+    void window.desktop.settings.getPreferences?.().then(p => { if (p) setPrefs(p); }).catch(() => {});
+    const offPrefs = window.desktop.settings.onPreferencesChanged?.(p => { if (p) setPrefs(p); });
     const update = (state: AuthState) => { setAuthState(state); setLoggedIn(state.status === 'authenticated' || state.status === 'offline'); };
     void window.desktop.auth.getState().then(update);
-    return window.desktop.auth.onStateChanged(update);
+    const offAuth = window.desktop.auth.onStateChanged(update);
+    return () => { offAuth(); offPrefs?.(); };
   }, []);
 
-  // Load logs when logs tab is active
+  // Load & subscribe logs when logs tab is active
   useEffect(() => {
-    if (activeNav === 'logs') {
+    if (activeNav !== 'logs') return;
+    let active = true;
+    const readLocalLogs = (): LogEntry[] => {
       try {
         const stored = localStorage.getItem('__bbtalk_logs');
-        if (stored) setLogs(JSON.parse(stored));
-      } catch { setLogs([]); }
+        return stored ? JSON.parse(stored) : [];
+      } catch {
+        return [];
+      }
+    };
+    const mergeLogs = (mainLogs: LogEntry[]) => {
+      if (!active) return;
+      const localLogs = readLocalLogs();
+      const combined = [...mainLogs, ...localLogs].sort((a, b) => a.timestamp - b.timestamp);
+      setLogs(combined);
+    };
+    if (window.desktop.settings.getLogs) {
+      void window.desktop.settings.getLogs().then(mergeLogs).catch(() => mergeLogs([]));
+    } else {
+      mergeLogs([]);
     }
+    const off = window.desktop.settings.onLogsChanged?.(mainLogs => mergeLogs(mainLogs));
+    return () => { active = false; off?.(); };
   }, [activeNav]);
+
+  const updatePref = async (patch: Partial<Omit<DesktopPreferences, 'hotkeyStatus'>>) => {
+    try {
+      const next = await window.desktop.settings.updatePreferences?.(patch);
+      if (next) setPrefs(next);
+    } catch { /* ignore */ }
+  };
 
   const handleSave = async () => {
     setSaveError(''); setSaved(false);
-    try { await window.desktop.settings.saveServer(apiUrl); setApiUrl(await window.desktop.compose.getApiUrl()); setSaved(true); }
-    catch (e) { setSaveError(e instanceof Error ? e.message : '保存失败'); }
+    try {
+      await window.desktop.settings.saveServer(apiUrl);
+      setApiUrl(await window.desktop.compose.getApiUrl());
+      setSaved(true);
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : '保存失败');
+    }
   };
 
   const handleLogout = async () => {
@@ -71,13 +144,43 @@ export function SettingsWindow() {
 
   const handleClearLogs = () => {
     localStorage.removeItem('__bbtalk_logs');
+    void window.desktop.settings.clearLogs?.();
     setLogs([]);
+  };
+
+  const handleCopyLogs = async () => {
+    const text = logs.map(l => `[${formatTime(l.timestamp)}] [${l.level.toUpperCase()}] ${l.message}`).join('\n');
+    try {
+      await navigator.clipboard?.writeText(text);
+      setCopiedLogs(true);
+      window.setTimeout(() => setCopiedLogs(false), 1800);
+    } catch { /* ignore */ }
+  };
+
+  const handleHotkeyKeyDown = (field: HotkeyField, e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (recordingHotkey !== field) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      setRecordingHotkey(null);
+      return;
+    }
+    const accelerator = eventToAccelerator(e);
+    if (!accelerator) return;
+    setRecordingHotkey(null);
+    void updatePref({ hotkeys: { ...prefs.hotkeys, [field]: accelerator } });
   };
 
   const formatTime = (ts: number) => {
     const d = new Date(ts);
     return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}:${d.getSeconds().toString().padStart(2, '0')}`;
   };
+
+  const hotkeyRows: Array<{ field: HotkeyField; label: string }> = [
+    { field: 'toggleCompose', label: '打开编辑框' },
+    { field: 'toggleBall', label: '显示/隐藏悬浮球' },
+    { field: 'newBBTalk', label: '新建碎碎念' },
+  ];
 
   return (
     <div className="settings-root">
@@ -119,7 +222,8 @@ export function SettingsWindow() {
               <circle cx="7" cy="7" r="5.5" />
               <path d="M7 4v3M7 9.5v.5" />
             </svg>
-            <span>{updateState.status === 'downloaded' ? '关于 · 可更新' : '关于'}</span>
+            <span>关于</span>
+            {updateState.status === 'downloaded' && <span className="settings-nav-dot" title="有新版本可安装" aria-label="可更新" />}
           </button>
         </nav>
 
@@ -129,20 +233,84 @@ export function SettingsWindow() {
             <div className="settings-pane">
               <div className="settings-field">
                 <label className="settings-label">API 地址</label>
-                <input className="settings-input" value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} placeholder="https://bbtalk.cone387.top" />
-              </div>
-              <div className="settings-field">
-                <label className="settings-label">快捷键</label>
-                <div className="settings-hotkey-row">
-                  <span className="settings-hotkey-label">打开编辑框</span>
-                  <kbd className="settings-kbd">Alt+B</kbd>
-                </div>
+                <input
+                  className="settings-input"
+                  value={apiUrl}
+                  onChange={(e) => { setApiUrl(e.target.value); if (saved) setSaved(false); if (saveError) setSaveError(''); }}
+                  placeholder="https://bbtalk.cone387.top"
+                />
               </div>
               <button className="settings-save-btn" onClick={handleSave}>
                 {saved ? '已保存 ✓' : '保存设置'}
               </button>
               {saveError && <p role="alert">{saveError}</p>}
               <p className="settings-help">更换服务器后需要重新登录，原服务器草稿会保留。</p>
+
+              <div className="settings-divider" />
+
+              <div className="settings-field">
+                <label className="settings-label">行为与习惯</label>
+                <label className="settings-toggle-row">
+                  <span>开机自动启动</span>
+                  <input type="checkbox" checked={prefs.autoStart} onChange={(e) => { void updatePref({ autoStart: e.target.checked }); }} />
+                </label>
+                <label className="settings-toggle-row">
+                  <span>显示桌面悬浮球</span>
+                  <input type="checkbox" checked={prefs.ballVisible} onChange={(e) => { void updatePref({ ballVisible: e.target.checked }); }} />
+                </label>
+                <label className="settings-toggle-row">
+                  <span>发布后自动收起编辑框</span>
+                  <input type="checkbox" checked={prefs.autoHideAfterPublish} onChange={(e) => { void updatePref({ autoHideAfterPublish: e.target.checked }); }} />
+                </label>
+                <label className="settings-toggle-row">
+                  <span>发布成功系统通知</span>
+                  <input type="checkbox" checked={prefs.notifyOnPublish} onChange={(e) => { void updatePref({ notifyOnPublish: e.target.checked }); }} />
+                </label>
+                <div className="settings-toggle-row">
+                  <span>发布快捷键</span>
+                  <div className="settings-segmented" role="group" aria-label="发布快捷键">
+                    <button
+                      type="button"
+                      className={`settings-seg-btn ${prefs.submitShortcut === 'enter' ? 'active' : ''}`}
+                      aria-pressed={prefs.submitShortcut === 'enter'}
+                      onClick={() => { void updatePref({ submitShortcut: 'enter' }); }}
+                    >Enter</button>
+                    <button
+                      type="button"
+                      className={`settings-seg-btn ${prefs.submitShortcut === 'mod+enter' ? 'active' : ''}`}
+                      aria-pressed={prefs.submitShortcut === 'mod+enter'}
+                      onClick={() => { void updatePref({ submitShortcut: 'mod+enter' }); }}
+                    >Ctrl/⌘+Enter</button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="settings-divider" />
+
+              <div className="settings-field">
+                <label className="settings-label">全局快捷键（点击可录制修改）</label>
+                {hotkeyRows.map(({ field, label }) => {
+                  const isRecording = recordingHotkey === field;
+                  const registered = prefs.hotkeyStatus?.[field] !== false;
+                  return (
+                    <div key={field} className="settings-hotkey-row">
+                      <span className="settings-hotkey-label">
+                        {label}
+                        {!registered && <span className="settings-hotkey-conflict" title="已被其他应用占用">（冲突）</span>}
+                      </span>
+                      <button
+                        type="button"
+                        className={`settings-kbd-btn ${isRecording ? 'recording' : ''}`}
+                        onClick={() => setRecordingHotkey(isRecording ? null : field)}
+                        onKeyDown={(e) => handleHotkeyKeyDown(field, e)}
+                        onBlur={() => { if (isRecording) setRecordingHotkey(null); }}
+                      >
+                        <kbd className="settings-kbd">{isRecording ? '请按组合键…' : prefs.hotkeys[field]}</kbd>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -161,15 +329,25 @@ export function SettingsWindow() {
               ) : (
                 <button className="settings-save-btn" onClick={() => window.desktop.login.show()}>去登录</button>
               )}
+              <button
+                type="button"
+                className="settings-update-btn"
+                onClick={() => { void window.desktop.shell?.openExternal?.(apiUrl || 'https://bbtalk.cone387.top'); }}
+              >
+                打开 Web 端
+              </button>
             </div>
           )}
 
           {activeNav === 'logs' && (
             <div className="settings-pane">
               <div className="settings-logs-header">
-                <label className="settings-label">错误日志</label>
+                <label className="settings-label">运行与错误日志</label>
                 {logs.length > 0 && (
-                  <button className="settings-clear-btn" onClick={handleClearLogs}>清空</button>
+                  <div className="settings-logs-actions">
+                    <button className="settings-copy-btn" onClick={() => { void handleCopyLogs(); }}>{copiedLogs ? '已复制' : '复制'}</button>
+                    <button className="settings-clear-btn" onClick={handleClearLogs}>清空</button>
+                  </div>
                 )}
               </div>
               {logs.length === 0 ? (
@@ -198,7 +376,7 @@ export function SettingsWindow() {
               <p role="status" className="settings-help">
                 {updateState.message || (updateState.status === 'current' ? '当前已是最新版本' : updateState.status === 'downloaded' ? `v${updateState.version} 已就绪，安装后将重新打开应用。` : updateState.status === 'downloading' ? `v${updateState.version} · ${Math.floor(updateState.percent || 0)}%` : '启动后自动检查并下载更新，安装前会征求你的操作。')}
               </p>
-              {updateState.status === 'downloading' && <progress aria-label="更新下载进度" value={updateState.percent || 0} max={100} />}
+              {updateState.status === 'downloading' && <progress className="settings-progress" aria-label="更新下载进度" value={updateState.percent || 0} max={100} />}
               <button className="settings-clear-btn" onClick={() => { void window.desktop.shell.openExternal('https://github.com/cone387/ChewyBBTalk/releases/tag/desktop-stable'); }}>打开桌面发布页</button>
             </div>
           )}

@@ -73,7 +73,7 @@ it('creates a hidden frameless editor pinned according to stored preferences', a
   const { showComposeWindow, getComposeWindow } = await load();
   showComposeWindow();
   const win = current();
-  expect(win.options).toMatchObject({ width: 440, height: 160, minHeight: 160, maxHeight: 500, frame: false, transparent: true, resizable: false, alwaysOnTop: true, show: false, backgroundColor: '#00000000', thickFrame: false });
+  expect(win.options).toMatchObject({ width: 520, height: 180, minWidth: 400, minHeight: 160, maxWidth: 960, maxHeight: 800, frame: false, transparent: true, resizable: true, alwaysOnTop: true, show: false, backgroundColor: '#00000000' });
   expect(win.options.webPreferences).toMatchObject({ contextIsolation: true, nodeIntegration: false, sandbox: false });
   expect(native.suspend).toHaveBeenCalledWith(win);
   expect(getComposeWindow()).toBe(win);
@@ -206,10 +206,10 @@ it.each([
 it('resize clamps the height into range and centers fresh windows', async () => {
     const { showComposeWindow, resizeComposeWindow } = await load();
     showComposeWindow(); const win = current();
-    win.bounds = { x: 0, y: 0, width: 440, height: 160 };
-    resizeComposeWindow(440, 999);
-    expect(win.bounds).toEqual({ x: Math.round((1920 - 440) / 2), y: Math.round((1080 - 500) / 2), width: 440, height: 500 });
-    resizeComposeWindow(440, 20);
+    win.bounds = { x: 0, y: 0, width: 520, height: 180 };
+    resizeComposeWindow(520, 999);
+    expect(win.bounds).toEqual({ x: Math.round((1920 - 520) / 2), y: Math.round((1080 - 640) / 2), width: 520, height: 640 });
+    resizeComposeWindow(520, 20);
     expect(win.bounds).toMatchObject({ height: 160 });
   });
 
@@ -217,16 +217,16 @@ it('resize clamps the height into range and centers fresh windows', async () => 
     native.data.windows = { compose: { x: 10, y: 20 } };
     const { showComposeWindow, resizeComposeWindow } = await load();
     showComposeWindow(); const win = current();
-    win.bounds = { x: 10, y: 20, width: 440, height: 160 };
-    resizeComposeWindow(440, 300);
-    expect(win.bounds).toMatchObject({ x: 10, y: 20, width: 440, height: 300 });
+    win.bounds = { x: 10, y: 20, width: 520, height: 180 };
+    resizeComposeWindow(520, 300);
+    expect(win.bounds).toMatchObject({ x: 10, y: 20, width: 520, height: 300 });
   });
 
   it('does not rewrite bounds that already match the target', async () => {
     const { showComposeWindow, resizeComposeWindow } = await load();
     showComposeWindow(); const win = current();
-    win.bounds = { x: Math.round((1920 - 440) / 2), y: Math.round((1080 - 240) / 2), width: 440, height: 240 };
-    resizeComposeWindow(440, 240);
+    win.bounds = { x: Math.round((1920 - 520) / 2), y: Math.round((1080 - 240) / 2), width: 520, height: 240 };
+    resizeComposeWindow(520, 240);
     expect(win.setBounds).not.toHaveBeenCalled();
   });
 

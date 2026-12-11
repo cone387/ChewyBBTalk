@@ -5,8 +5,9 @@
  * 主进程不再管 setPosition / drag loop / snap animation。
  */
 import { ipcMain, screen, shell, app } from 'electron';
-import { computeOverlayBounds, getBallWindow, resizeOverlayToDisplays, setBallMousePassthrough, isBallSuspended } from '../windows/ballWindow';
-import { getBallState, setBallPosition } from '../store';
+import { computeOverlayBounds, getBallWindow, resizeOverlayToDisplays, setBallMousePassthrough, isBallSuspended, isBallUserVisible, setBallUserVisible } from '../windows/ballWindow';
+import { getBallState, setBallPosition, store } from '../store';
+import { refreshTrayMenu } from '../tray';
 
 export interface OverlayInfo {
   /** overlay 窗口在屏幕坐标系的左上角（DIP） */
@@ -37,7 +38,16 @@ function broadcastOverlayInfo() {
 }
 
 export function registerBallIpc() {
+  const initialVisible = getBallState().visible !== false;
+  setBallUserVisible(initialVisible);
   ipcMain.handle('ball:get-suspended', isBallSuspended);
+  ipcMain.handle('ball:get-visible', () => isBallUserVisible());
+  ipcMain.handle('ball:set-visible', (_, visible: boolean) => {
+    const next = Boolean(visible);
+    setBallUserVisible(next);
+    store.set('ball.visible', next);
+    refreshTrayMenu();
+  });
   // 点透开关：渲染侧根据鼠标是否在 Ball 圆内调用
   ipcMain.handle('ball:set-ignore-mouse-events', (_, ignore: boolean) => {
     setBallMousePassthrough(Boolean(ignore));

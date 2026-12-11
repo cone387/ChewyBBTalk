@@ -17,8 +17,8 @@ let composeWindow: BrowserWindow | null = null;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const DEFAULT_WIDTH = 440;
-const DEFAULT_HEIGHT = 160;
+const DEFAULT_WIDTH = 520;
+const DEFAULT_HEIGHT = 180;
 
 function createComposeWindow(ballScreenX?: number, ballScreenY?: number): BrowserWindow {
   if (composeWindow && !composeWindow.isDestroyed()) {
@@ -34,13 +34,13 @@ function createComposeWindow(ballScreenX?: number, ballScreenY?: number): Browse
     y,
     width: DEFAULT_WIDTH,
     height: DEFAULT_HEIGHT,
+    minWidth: 400,
     minHeight: 160,
-    maxHeight: 500,
+    maxWidth: 960,
+    maxHeight: 800,
     frame: false,
-    // Avoid invisible frame insets changing bounds during programmatic resize on Windows.
-    ...(process.platform === 'win32' ? { thickFrame: false } : {}),
     transparent: true,
-    resizable: false,
+    resizable: true,
     alwaysOnTop: store.get('compose.pinned') ?? false,
     icon: appIconPath(),
     skipTaskbar: false,
@@ -120,14 +120,15 @@ export function getComposeWindow(): BrowserWindow | null {
   return composeWindow;
 }
 
-/** Apply one final geometry, without intermediate layout/resize feedback. */
+/** Apply one final geometry, preserving any user-widened width. */
 export function resizeComposeWindow(width: number, height: number): void {
   const win = composeWindow;
   if (!win || win.isDestroyed() || !Number.isFinite(width) || !Number.isFinite(height)) return;
   const bounds = win.getBounds();
   const area = screen.getDisplayMatching(bounds).workArea;
-  const targetWidth = Math.min(440, area.width);
-  const targetHeight = Math.min(Math.max(160, Math.ceil(height)), 500, area.height);
+  const desiredWidth = Math.max(DEFAULT_WIDTH, Math.ceil(width), bounds.width);
+  const targetWidth = Math.min(desiredWidth, 960, area.width);
+  const targetHeight = Math.min(Math.max(160, Math.ceil(height)), 640, area.height);
   const position = composePosition(area, targetWidth, targetHeight, shouldCenterWindow(win) ? undefined : bounds);
   const next = {
     width: targetWidth,

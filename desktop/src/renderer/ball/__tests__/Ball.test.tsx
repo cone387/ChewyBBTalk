@@ -206,7 +206,8 @@ it('opens the context menu, keeps passthrough off, and closes via menu action', 
   await act(() => dom.fireWindow('mousemove', { clientX: 100, clientY: 100 }));
   expect(desktop.ball.setIgnoreMouseEvents).not.toHaveBeenLastCalledWith(true);
   const items = dom.document.querySelectorAll('.ball-menu-item');
-  await act(() => dom.dispatch(items[1], { type: 'click' }));
+  const quitItem = items.find(el => el.textContent.includes('退出'))!;
+  await act(() => dom.dispatch(quitItem, { type: 'click' }));
   expect(desktop.quit).toHaveBeenCalledTimes(1);
   expect(dom.document.querySelectorAll('.ball-menu')).toHaveLength(0);
 });

@@ -1,6 +1,5 @@
 /**
- * Ball 点击后弹出的菜单。
- * 三项：新建 / 打开 Web / 设置（设置暂时 no-op）
+ * Ball 右键弹出的快捷菜单。
  */
 import { useCallback, useEffect, useRef } from 'react';
 
@@ -12,20 +11,61 @@ interface BallMenuProps {
   /** overlay 尺寸 */
   overlayWidth: number;
   overlayHeight: number;
+  /** 可选：Ball 所在单个显示器的工作区边界（overlay 坐标系），防止多屏异形布局越界 */
+  bounds?: { minX: number; minY: number; maxX: number; maxY: number };
   onClose: () => void;
 }
 
-const MENU_WIDTH = 120;
-const MENU_ITEM_HEIGHT = 36;
+const MENU_WIDTH = 136;
+const MENU_ITEM_HEIGHT = 34;
 const BALL_SIZE = 56;
 const GAP = 8;
 
 const items = [
-  { id: 'settings', label: '设置', icon: 'M7 1.5v2M7 10.5v2M1.5 7h2M10.5 7h2M3 3l1.4 1.4M9.6 9.6l1.4 1.4M11 3l-1.4 1.4M4.4 9.6L3 11', action: () => (window.desktop as any).settings.show() },
-  { id: 'quit', label: '退出', icon: 'M5 1H3a2 2 0 00-2 2v8a2 2 0 002 2h2M8 9l3-3-3-3M4 6h7', action: () => (window.desktop as any).quit() },
+  {
+    id: 'compose',
+    label: '新建碎碎念',
+    action: () => { void window.desktop.compose?.show?.(); },
+  },
+  {
+    id: 'web',
+    label: '打开 Web 端',
+    action: () => {
+      void Promise.resolve(window.desktop.compose?.getApiUrl?.()).then((url) => {
+        void window.desktop.shell?.openExternal?.(url || 'https://bbtalk.cone387.top');
+      });
+    },
+  },
+  {
+    id: 'hide',
+    label: '隐藏悬浮球',
+    action: () => { void window.desktop.ball?.setVisible?.(false); },
+  },
+  {
+    id: 'settings',
+    label: '设置',
+    action: () => { void window.desktop.settings.show(); },
+  },
+  {
+    id: 'quit',
+    label: '退出',
+    action: () => { void window.desktop.quit(); },
+  },
 ];
 
-export function BallMenu({ visible, ballX, ballY, overlayWidth, overlayHeight, onClose }: BallMenuProps) {
+function MenuIcon({ id }: { id: string }) {
+  return (
+    <svg className="ball-menu-icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+      {id === 'compose' && <path d="M7 2.5v9M2.5 7h9" />}
+      {id === 'web' && <><circle cx="7" cy="7" r="5.2" /><path d="M2 7h10M7 1.8c1.4 1.4 2.2 3.2 2.2 5.2s-.8 3.8-2.2 5.2C5.6 10.8 4.8 9 4.8 7s.8-3.8 2.2-5.2z" /></>}
+      {id === 'hide' && <><path d="M1.5 7s2-3.5 5.5-3.5S12.5 7 12.5 7s-2 3.5-5.5 3.5S1.5 7 1.5 7z" /><path d="M2 2l10 10" /></>}
+      {id === 'settings' && <><circle cx="7" cy="7" r="2" /><path d="M7 1.5v2M7 10.5v2M1.5 7h2M10.5 7h2M3 3l1.4 1.4M9.6 9.6l1.4 1.4M11 3l-1.4 1.4M4.4 9.6L3 11" /></>}
+      {id === 'quit' && <path d="M5 1H3a2 2 0 00-2 2v8a2 2 0 002 2h2M8 9l3-3-3-3M4 6h7" />}
+    </svg>
+  );
+}
+
+export function BallMenu({ visible, ballX, ballY, overlayWidth, overlayHeight, bounds, onClose }: BallMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
 
   // 点击菜单外关闭
@@ -36,7 +76,6 @@ export function BallMenu({ visible, ballX, ballY, overlayWidth, overlayHeight, o
         onClose();
       }
     };
-    // 延迟一帧再绑定，避免打开菜单的那次 click 立刻触发关闭
     requestAnimationFrame(() => {
       window.addEventListener('pointerdown', handler, true);
     });
@@ -63,18 +102,23 @@ export function BallMenu({ visible, ballX, ballY, overlayWidth, overlayHeight, o
 
   if (!visible) return null;
 
-  // 计算菜单位置：默认在 Ball 右侧，空间不够则左侧
+  const minX = bounds ? bounds.minX : 0;
+  const minY = bounds ? bounds.minY : 0;
+  const maxX = bounds ? bounds.maxX : overlayWidth;
+  const maxY = bounds ? bounds.maxY : overlayHeight;
+
   const menuHeight = items.length * MENU_ITEM_HEIGHT + 8;
   let left = ballX + BALL_SIZE + GAP;
   let top = ballY + (BALL_SIZE - menuHeight) / 2;
 
-  // 右侧空间不够 → 放左边
-  if (left + MENU_WIDTH > overlayWidth) {
+  if (left + MENU_WIDTH > maxX) {
     left = ballX - MENU_WIDTH - GAP;
   }
-  // 上下越界修正
-  if (top < 8) top = 8;
-  if (top + menuHeight > overlayHeight - 8) top = overlayHeight - menuHeight - 8;
+  if (left < minX + 8 && maxX - minX > MENU_WIDTH + 16) {
+    left = minX + 8;
+  }
+  if (top < minY + 8) top = minY + 8;
+  if (top + menuHeight > maxY - 8) top = maxY - menuHeight - 8;
 
   return (
     <div
@@ -88,10 +132,7 @@ export function BallMenu({ visible, ballX, ballY, overlayWidth, overlayHeight, o
           className="ball-menu-item"
           onClick={() => handleItemClick(item.action)}
         >
-          <svg className="ball-menu-icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
-            {item.id === 'settings' && <><circle cx="7" cy="7" r="2" /><path d={item.icon} /></>}
-            {item.id === 'quit' && <path d={item.icon} />}
-          </svg>
+          <MenuIcon id={item.id} />
           <span>{item.label}</span>
         </button>
       ))}

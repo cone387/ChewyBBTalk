@@ -13,8 +13,8 @@ let loginWindow: BrowserWindow | null = null;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const LOGIN_WIDTH = 340;
-const LOGIN_HEIGHT = 510;
+const LOGIN_WIDTH = 400;
+const LOGIN_HEIGHT = 540;
 
 export function showLoginWindow(): void {
   if (loginWindow && !loginWindow.isDestroyed()) {
@@ -30,10 +30,11 @@ export function showLoginWindow(): void {
     y,
     width: LOGIN_WIDTH,
     height: LOGIN_HEIGHT,
+    minWidth: 360,
+    minHeight: 460,
     frame: false,
     transparent: true,
-    ...(process.platform === 'win32' ? { thickFrame: false } : {}),
-    resizable: false,
+    resizable: true,
     alwaysOnTop: false,
     icon: appIconPath(),
     skipTaskbar: false,

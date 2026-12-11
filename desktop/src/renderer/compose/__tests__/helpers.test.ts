@@ -14,6 +14,17 @@ it.each([
   expect(parseAndClean(content as string)).toEqual({ tags, cleanedContent });
 });
 
+it('supports trailing #tag markers when includeTrailing is enabled', () => {
+  expect(parseAndClean('今天心情不错 #日常', { includeTrailing: true })).toEqual({
+    tags: ['日常'],
+    cleanedContent: '今天心情不错',
+  });
+  expect(parseAndClean('#work #life', { includeTrailing: true })).toEqual({
+    tags: ['work', 'life'],
+    cleanedContent: '',
+  });
+});
+
 it('does not retain regex state across parser calls or change non-tag content', () => {
   expect(parseTags('#work note')).toEqual(['work']);
   expect(parseTags('#work note')).toEqual(['work']);

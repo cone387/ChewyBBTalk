@@ -16,14 +16,21 @@ export interface BallState {
   size: number;
   color: string;
   hideOnFullscreen: boolean;
+  visible?: boolean;
 }
 
 export interface SettingsSchema {
   windows?: Partial<Record<'compose' | 'settings' | 'login', { x: number; y: number }>>;
   auth: { apiUrl: string; username: string; userId?: string; refreshToken?: string; encryptedRefreshToken?: string };
   ball: BallState;
-  general: { autoStart: boolean; notifyOnPublish: boolean; webUrl: string };
-  hotkey: { toggleBall: string; newBBTalk: string };
+  general: {
+    autoStart: boolean;
+    notifyOnPublish: boolean;
+    webUrl: string;
+    submitShortcut?: 'enter' | 'mod+enter';
+    autoHideAfterPublish?: boolean;
+  };
+  hotkey: { toggleBall: string; newBBTalk: string; toggleCompose?: string };
   compose: {
     pinned?: boolean;
     uploads?: Record<string, UploadItem[]>;

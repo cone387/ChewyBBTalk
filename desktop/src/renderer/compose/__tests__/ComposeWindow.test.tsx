@@ -148,7 +148,7 @@ it('loads the draft, focuses the textarea, and resizes the window', async () => 
   expect(dom.document.activeElement === textarea()).toBe(true);
   dom.window.runAnimationFrames();
   await act(async () => {});
-  expect(desktop.compose.resize).toHaveBeenCalledWith(440, 160);
+  expect(desktop.compose.resize).toHaveBeenCalledWith(520, 180);
   expect(desktop.compose.getDraft).toHaveBeenCalledWith(state.snapshot!.session);
   expect(text('.publish-btn')).toContain('发布');
 });
@@ -268,7 +268,8 @@ it('publishes parsed tags with cleaned content and clears local state', async ()
   expect(desktop.compose.clearDraft).toHaveBeenCalledWith({ scope: 'user:1', generation: 1 });
   expect(desktop.compose.clearUploads).toHaveBeenCalledWith({ scope: 'user:1', generation: 1 });
   expect(desktop.compose.forgetSubmission).toHaveBeenCalledWith({ scope: 'user:1', generation: 1 }, 'k1');
-  expect(text('.toast.success')).toBe('已发布');
+  expect(text('.toast.success span')).toBe('已发布');
+  expect(text('.toast.success .toast-action')).toBe('在 Web 查看');
   expect(textarea().value).toBe('');
   expect(q('.char-count')).toHaveLength(0);
 });

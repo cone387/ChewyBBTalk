@@ -3,6 +3,9 @@ import { installMiniDom, type MiniDom, type FakeElement } from '../../__tests__/
 import { BallMenu } from '../BallMenu';
 
 const desktop = vi.hoisted(() => ({
+  compose: { show: vi.fn(), getApiUrl: vi.fn(() => Promise.resolve('https://bbtalk.example.com')) },
+  shell: { openExternal: vi.fn() },
+  ball: { setVisible: vi.fn() },
   settings: { show: vi.fn() },
   quit: vi.fn(),
 }));
@@ -52,32 +55,43 @@ it('renders nothing while hidden', async () => {
 it('positions the menu to the right of the ball by default', async () => {
   await mount();
   const menu = dom.document.querySelectorAll('.ball-menu')[0];
-  expect(menu.style).toMatchObject({ left: '164px', top: '188px', width: '120px' });
+  expect(menu.style).toMatchObject({ left: '164px', top: '139px', width: '136px' });
   const spans = menu.querySelectorAll('span');
-  expect(spans.map((span: FakeElement) => span.textContent).join('|')).toBe('设置|退出');
+  expect(spans.map((span: FakeElement) => span.textContent).join('|')).toBe('新建碎碎念|打开 Web 端|隐藏悬浮球|设置|退出');
 });
 
-it('flips the menu to the left when the right side has no room', async () => {
-  await mount({ overlayWidth: 200 });
+it('flips the menu to the left when the right side has no room and respects display bounds', async () => {
+  await mount({ ballX: 180, overlayWidth: 250 });
   const menu = dom.document.querySelectorAll('.ball-menu')[0];
-  expect(menu.style.left).toBe('-28px');
+  expect(menu.style.left).toBe('36px');
+  await act(() => root.unmount());
+
+  await mount({ ballX: 1960, ballY: 100, overlayWidth: 3200, overlayHeight: 1080, bounds: { minX: 1920, minY: 0, maxX: 2100, maxY: 720 } });
+  const bounded = dom.document.querySelectorAll('.ball-menu')[0];
+  expect(bounded.style.left).toBe('1928px');
 });
 
 it('clamps the menu inside the vertical bounds', async () => {
-  await mount({ ballY: -50, overlayHeight: 80 });
+  await mount({ ballY: -50, overlayHeight: 240 });
   const menu = dom.document.querySelectorAll('.ball-menu')[0];
-  expect(menu.style.top).toBe('-8px');
+  expect(menu.style.top).toBe('8px');
 });
 
-it('runs the menu actions and closes', async () => {
+it('runs every menu action and closes', async () => {
   await mount();
   const buttons = dom.document.querySelectorAll('.ball-menu-item');
   await act(() => dom.dispatch(buttons[0], { type: 'click' }));
-  expect(desktop.settings.show).toHaveBeenCalledTimes(1);
-  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(desktop.compose.show).toHaveBeenCalledTimes(1);
   await act(() => dom.dispatch(buttons[1], { type: 'click' }));
+  await Promise.resolve();
+  expect(desktop.shell.openExternal).toHaveBeenCalledWith('https://bbtalk.example.com');
+  await act(() => dom.dispatch(buttons[2], { type: 'click' }));
+  expect(desktop.ball.setVisible).toHaveBeenCalledWith(false);
+  await act(() => dom.dispatch(buttons[3], { type: 'click' }));
+  expect(desktop.settings.show).toHaveBeenCalledTimes(1);
+  await act(() => dom.dispatch(buttons[4], { type: 'click' }));
   expect(desktop.quit).toHaveBeenCalledTimes(1);
-  expect(onClose).toHaveBeenCalledTimes(2);
+  expect(onClose).toHaveBeenCalledTimes(5);
 });
 
 it('closes when clicking outside after the menu opens', async () => {

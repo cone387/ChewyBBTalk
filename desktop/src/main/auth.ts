@@ -1,4 +1,5 @@
 import { apiErrorMessage } from '../shared/apiErrorMessage';
+import { addAppLog } from './logger';
 ﻿import { EventEmitter } from 'node:events';
 import { store } from './store';
 import { readRefreshToken, saveRefreshToken, persistentCredentialsAvailable } from './credentials';
@@ -70,7 +71,9 @@ export async function login(username: string, password: string, apiUrl?: string)
     return { ok: true };
   } catch (error) {
     if (generation === sessionGeneration && readRefreshToken()) schedule(30_000);
-    return { ok: false, error: error instanceof Error ? error.message : '登录失败' };
+    const msg = error instanceof Error ? error.message : '登录失败';
+    addAppLog('error', `登录失败：${msg}`);
+    return { ok: false, error: msg };
   }
 }
 export async function refreshAccessToken(): Promise<boolean> {

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { store } from './store';
 import { assertSession } from './submissions';
 import { authenticatedFetch } from './auth';
+import { addAppLog } from './logger';
 import type { UploadItem, SubmissionSession } from '../shared/ipc-types';
 
 const running = new Set<string>();
@@ -62,7 +63,9 @@ export async function retryUpload(session: SubmissionSession, id: string): Promi
     if (!uid) throw new Error('服务器未返回附件编号');
     update({ status: 'uploaded', uid, error: undefined });
   } catch (error) {
-    update({ status: 'failed', error: error instanceof Error ? error.message : '上传失败' });
+    const msg = error instanceof Error ? error.message : '上传失败';
+    addAppLog('error', `附件「${item.name}」上传失败：${msg}`);
+    update({ status: 'failed', error: msg });
   } finally { running.delete(id); }
 }
 export async function removeUpload(session: SubmissionSession, id: string) {

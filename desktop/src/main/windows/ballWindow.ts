@@ -16,10 +16,31 @@ import { dirname, resolve } from 'node:path';
 
 let ballWindow: BrowserWindow | null = null;
 let requestedIgnoreMouse = true;
+let userVisible = true;
 const foregroundWindows = new Set<BrowserWindow>();
+
+export function isBallUserVisible(): boolean {
+  return userVisible;
+}
+
+export function setBallUserVisible(visible: boolean): void {
+  userVisible = Boolean(visible);
+  if (!ballWindow || ballWindow.isDestroyed()) return;
+  if (!userVisible) {
+    ballWindow.setIgnoreMouseEvents(true, { forward: false });
+    ballWindow.hide();
+    return;
+  }
+  if (!isBallSuspended()) {
+    ballWindow.setIgnoreMouseEvents(requestedIgnoreMouse, { forward: requestedIgnoreMouse });
+    ballWindow.setOpacity(1);
+    ballWindow.showInactive();
+  }
+}
+
 export function setBallMousePassthrough(ignore: boolean) {
   requestedIgnoreMouse = ignore;
-  if (!isBallSuspended()) ballWindow?.setIgnoreMouseEvents(ignore, { forward: ignore });
+  if (userVisible && !isBallSuspended()) ballWindow?.setIgnoreMouseEvents(ignore, { forward: ignore });
 }
 /** Do not keep a full-screen mouse-forwarding overlay above an active editor. */
 export function suspendBallForWindow(win: BrowserWindow) {
@@ -34,7 +55,7 @@ export function suspendBallForWindow(win: BrowserWindow) {
   };
   const resume = () => {
     foregroundWindows.delete(win);
-    if (!(app as any)._isQuitting && foregroundWindows.size === 0 && ballWindow && !ballWindow.isDestroyed()) {
+    if (!(app as any)._isQuitting && userVisible && foregroundWindows.size === 0 && ballWindow && !ballWindow.isDestroyed()) {
       ballWindow.setIgnoreMouseEvents(requestedIgnoreMouse, { forward: requestedIgnoreMouse });
       ballWindow.webContents.send('ball:suspension-changed', false);
       ballWindow.setOpacity(1);
@@ -102,7 +123,7 @@ export function createBallWindow(): BrowserWindow {
   console.log('[Ball] overlay created', bounds);
 
   ballWindow.once('ready-to-show', () => {
-    if (!isBallSuspended()) { ballWindow?.setOpacity(1); ballWindow?.showInactive(); }
+    if (userVisible && !isBallSuspended()) { ballWindow?.setOpacity(1); ballWindow?.showInactive(); }
   });
 
   ballWindow.webContents.on('did-fail-load', (_, code, desc, url) => {

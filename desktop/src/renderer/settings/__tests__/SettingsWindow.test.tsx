@@ -88,7 +88,7 @@ it('shows the general pane with the configured server url by default', async () 
   await mount();
   expect(text('.settings-nav-item.active span')).toBe('通用');
   expect(q('.settings-input')[0].value).toBe('https://server.test');
-  expect(text('.settings-kbd')).toBe('Alt+B');
+  expect(text('.settings-kbd')).toBe('Alt+B|CommandOrControl+Shift+B|CommandOrControl+Shift+N');
   expect(text('.settings-save-btn')).toBe('保存设置');
 });
 
@@ -204,7 +204,7 @@ it('drives update state changes through the matching actions', async () => {
   expect(state.download).toHaveBeenCalledTimes(1);
   expect(state.check).not.toHaveBeenCalled();
   await act(() => state.updateListeners.forEach(cb => cb({ status: 'downloaded', version: '9.9.9' })));
-  expect(q('.settings-nav-item')[3].textContent).toContain('可更新');
+  expect(q('.settings-nav-dot')).toHaveLength(1);
   expect(text('.settings-update-btn')).toBe('保存草稿并重启安装');
   await act(() => dom.dispatch(q('.settings-update-btn')[0], { type: 'click' }));
   expect(state.install).toHaveBeenCalledTimes(1);

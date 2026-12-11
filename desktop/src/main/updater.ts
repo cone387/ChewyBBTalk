@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, Notification } from 'electron';
 import updater from 'electron-updater';
 import { getComposeWindow, hideComposeWindow } from './windows/composeWindow';
 import { showSettingsWindow } from './windows/settingsWindow';
+import { addAppLog } from './logger';
 import type { UpdateState } from '../shared/ipc-types';
 
 const { autoUpdater } = updater;
@@ -17,6 +18,7 @@ function setState(next: UpdateState) {
 function failure(error: unknown) {
   console.error('[Update]', error);
   const detail = error instanceof Error ? error.message : String(error);
+  addAppLog('error', `更新失败：${detail}`);
   if (/404|ERR_UPDATER_LATEST_VERSION_NOT_FOUND/.test(detail) && ['checking', 'unpublished'].includes(state.status)) {
     setState({ status: 'unpublished', message: '桌面更新通道尚未发布版本，暂时无法自动更新。请稍后重新检查。' });
   } else if (/sha512|checksum|signature/i.test(detail)) {

@@ -10,6 +10,17 @@ export function LoginWindow() {
   const [pending, setPending] = useState<'browser' | 'password' | null>(null);
   const [success, setSuccess] = useState(false);
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        void window.desktop.login.hide();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
     let active = true;
     let savedServer: string | undefined;
     const updateServer = (value: string) => {

@@ -7,8 +7,15 @@ const state = vi.hoisted(() => ({
   resize: vi.fn(),
   createFromPath: vi.fn(),
   quit: vi.fn(),
+  openExternal: vi.fn(),
   showCompose: vi.fn(),
+  hideCompose: vi.fn(),
+  composeVisible: false,
   showSettings: vi.fn(),
+  ballVisible: true,
+  setBallVisible: vi.fn((v: boolean) => { state.ballVisible = v; }),
+  storeData: { 'auth.apiUrl': 'https://bbtalk.example.com' } as Record<string, any>,
+  storeSet: vi.fn((k: string, v: any) => { state.storeData[k] = v; }),
 }));
 
 vi.mock('electron', () => ({
@@ -17,10 +24,25 @@ vi.mock('electron', () => ({
   nativeImage: {
     createFromPath: (path: string) => { state.createFromPath(path); return { resize: state.resize }; },
   },
+  shell: { openExternal: state.openExternal },
   app: { quit: state.quit, _isQuitting: false },
 }));
-vi.mock('../windows/composeWindow', () => ({ showComposeWindow: state.showCompose }));
+vi.mock('../windows/composeWindow', () => ({
+  showComposeWindow: state.showCompose,
+  hideComposeWindow: state.hideCompose,
+  isComposeVisible: () => state.composeVisible,
+}));
 vi.mock('../windows/settingsWindow', () => ({ showSettingsWindow: state.showSettings }));
+vi.mock('../windows/ballWindow', () => ({
+  isBallUserVisible: () => state.ballVisible,
+  setBallUserVisible: (v: boolean) => state.setBallVisible(v),
+}));
+vi.mock('../store', () => ({
+  store: {
+    get: (k: string) => state.storeData[k],
+    set: (k: string, v: any) => state.storeSet(k, v),
+  },
+}));
 vi.mock('../icons', () => ({ appIconPath: (name: string) => `/fake/resources/${name}` }));
 
 const realPlatform = process.platform;
@@ -32,6 +54,9 @@ function withPlatform(platform: string, run: () => void) {
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
+  state.composeVisible = false;
+  state.ballVisible = true;
+  state.storeData = { 'auth.apiUrl': 'https://bbtalk.example.com' };
   state.resize.mockImplementation(() => state.resized);
 });
 
@@ -48,6 +73,11 @@ it('builds the tray menu and wires every action', async () => {
   expect(template.find(item => item.type === 'separator')).toBeTruthy();
   template.find(item => item.label === '新建碎碎念')!.click!();
   expect(state.showCompose).toHaveBeenCalledTimes(1);
+  template.find(item => item.label === '隐藏悬浮球')!.click!();
+  expect(state.setBallVisible).toHaveBeenCalledWith(false);
+  expect(state.storeSet).toHaveBeenCalledWith('ball.visible', false);
+  template.find(item => item.label === '打开 Web 端')!.click!();
+  expect(state.openExternal).toHaveBeenCalledWith('https://bbtalk.example.com');
   template.find(item => item.label === '设置')!.click!();
   expect(state.showSettings).toHaveBeenCalledTimes(1);
   template.find(item => item.label === '退出')!.click!();
@@ -57,6 +87,9 @@ it('builds the tray menu and wires every action', async () => {
   const trayClick = state.tray.on.mock.calls.find(call => call[0] === 'click')![1] as () => void;
   trayClick();
   expect(state.showCompose).toHaveBeenCalledTimes(2);
+  state.composeVisible = true;
+  trayClick();
+  expect(state.hideCompose).toHaveBeenCalledTimes(1);
 });
 
 it('uses the mac template icon on darwin and a small icon elsewhere', async () => {

@@ -50,6 +50,7 @@ export default defineConfig({
           compose: resolve(rendererRoot, 'compose/index.html'),
           login: resolve(rendererRoot, 'login/index.html'),
           settings: resolve(rendererRoot, 'settings/index.html'),
+          preview: resolve(rendererRoot, 'preview/index.html'),
         },
       },
     },

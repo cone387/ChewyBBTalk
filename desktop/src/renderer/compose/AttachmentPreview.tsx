@@ -1,6 +1,39 @@
 import { useEffect, useState } from 'react';
 import type { UploadItem, SubmissionSession } from '../../shared/ipc-types';
 
+function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function FileTypeIcon({ type }: { type: UploadItem['type'] }) {
+  if (type === 'video') {
+    return (
+      <svg className="file-type-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="2" y="5" width="14" height="14" rx="2" />
+        <path d="M16 10l6-3v10l-6-3v-4z" />
+      </svg>
+    );
+  }
+  if (type === 'audio') {
+    return (
+      <svg className="file-type-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M9 18V5l12-2v13" />
+        <circle cx="6" cy="18" r="3" />
+        <circle cx="18" cy="16" r="3" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="file-type-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+      <path d="M14 2v6h6M8 13h8M8 17h5" />
+    </svg>
+  );
+}
+
 export function AttachmentPreview({ item, session, onPreview }: { item: UploadItem; session: SubmissionSession; onPreview: (url: string) => void }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState(false);
@@ -16,7 +49,16 @@ export function AttachmentPreview({ item, session, onPreview }: { item: UploadIt
     }).catch(() => { if (!disposed) setError(true); });
     return () => { disposed = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [item.id, session.scope, session.generation, attempt]);
-  if (item.type !== 'image') return <span className="file-preview-name">{item.name}</span>;
+
+  if (item.type !== 'image') {
+    const sizeText = formatFileSize(item.fileSize);
+    return (
+      <div className="file-preview-card" title={item.name}>
+        <FileTypeIcon type={item.type} />
+        {sizeText && <span className="file-preview-size">{sizeText}</span>}
+      </div>
+    );
+  }
   if (error) return <button className="preview-retry" onClick={() => setAttempt(value => value + 1)}>重试预览</button>;
-  return url ? <img src={url} alt={item.name} className="file-preview-img" onError={() => setError(true)} onClick={() => onPreview(url)} /> : <span>加载预览…</span>;
+  return url ? <img src={url} alt={item.name} className="file-preview-img" onError={() => setError(true)} onClick={() => onPreview(url)} /> : <span className="file-preview-loading">加载预览…</span>;
 }
