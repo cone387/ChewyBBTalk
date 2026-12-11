@@ -59,6 +59,10 @@ export default function LandingPage() {
           立即开始
           <svg aria-hidden="true" focusable="false" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round"></path></svg>
         </Link>
+        <a href="#download" className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl font-medium border border-black/10 hover:border-[#0A84FF] hover:text-[#0A84FF] transition" style={{"background": "#fff", "color": "#1C1C1E"}}>
+          <svg aria-hidden="true" focusable="false" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          下载桌面端
+        </a>
         <a href="https://github.com/cone387/ChewyBBTalk" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl font-medium border border-black/10 hover:border-[#0A84FF] hover:text-[#0A84FF] transition" style={{"background": "#fff", "color": "#1C1C1E"}}>
           <svg aria-hidden="true" focusable="false" className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.4.7-4.1-1.6-4.1-1.6-.5-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 2.9 1.4 3.6 1 .1-.8.4-1.4.8-1.7-2.7-.3-5.6-1.4-5.6-6 0-1.3.5-2.4 1.3-3.3-.1-.4-.6-1.6.1-3.3 0 0 1-.3 3.3 1.3a11.5 11.5 0 0 1 6 0c2.3-1.6 3.3-1.3 3.3-1.3.7 1.7.2 2.9.1 3.3.8.9 1.3 2 1.3 3.3 0 4.6-2.9 5.6-5.6 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"></path></svg>
           GitHub 开源
@@ -127,7 +131,7 @@ export default function LandingPage() {
           <h3 className="mt-5 text-lg font-semibold tracking-tight">桌面端 · 随手记一笔</h3>
           <p className="mt-2 text-sm leading-relaxed" style={{"color": "rgba(28,28,30,0.6)"}}>通过悬浮球、托盘或全局快捷键唤起小窗口。支持截图、拖拽附件与标签，关闭前保留草稿；发布后可在同一服务器的 Web 和手机端查看。</p>
           <p className="mt-3 text-xs" style={{"color": "rgba(28,28,30,0.5)"}}>Windows 桌面端实际界面 · 示例内容 · 点击图片查看大图</p>
-          <a href="#download" className="inline-flex items-center min-h-11 mt-3 text-sm font-medium hover:underline" style={{"color": "#0A84FF"}}>查看桌面端获取方式 →</a>
+          <a href="/downloads/desktop/BBTalk-Setup-latest.exe" download className="inline-flex items-center min-h-11 mt-3 text-sm font-medium hover:underline" style={{"color": "#0A84FF"}}>下载 Windows 桌面端 →</a>
         </figcaption>
       </figure>
     </div>
@@ -363,6 +367,13 @@ export default function LandingPage() {
           <div className="font-semibold text-base">Web 网页版</div>
         </div>
       </Link>
+      <a href="/downloads/desktop/BBTalk-Setup-latest.exe" download className="inline-flex items-center gap-3 text-white px-6 py-4 rounded-2xl shadow-glow hover:opacity-90 transition" style={{"background": "#0A84FF"}}>
+        <svg aria-hidden="true" focusable="false" className="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        <div className="text-left">
+          <div className="text-[10px] uppercase tracking-wider" style={{"opacity": ".8"}}>直接下载 · 自动更新</div>
+          <div className="font-semibold text-base">Windows 桌面端</div>
+        </div>
+      </a>
       <a href="https://github.com/cone387/ChewyBBTalk" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-3 px-6 py-4 rounded-2xl border border-black/10 hover:border-[#0A84FF] hover:text-[#0A84FF] transition" style={{"background": "#fff", "color": "#1C1C1E"}}>
         <svg aria-hidden="true" focusable="false" className="w-7 h-7" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.4.7-4.1-1.6-4.1-1.6-.5-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 2.9 1.4 3.6 1 .1-.8.4-1.4.8-1.7-2.7-.3-5.6-1.4-5.6-6 0-1.3.5-2.4 1.3-3.3-.1-.4-.6-1.6.1-3.3 0 0 1-.3 3.3 1.3a11.5 11.5 0 0 1 6 0c2.3-1.6 3.3-1.3 3.3-1.3.7 1.7.2 2.9.1 3.3.8.9 1.3 2 1.3 3.3 0 4.6-2.9 5.6-5.6 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"></path></svg>
         <div className="text-left">
