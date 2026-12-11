@@ -28,6 +28,7 @@ export default function LandingPage() {
       <a href="#features" className="hover:text-[#0A84FF] transition">特色</a>
       <a href="#privacy" className="hover:text-[#0A84FF] transition">隐私</a>
       <a href="#deploy" className="hover:text-[#0A84FF] transition">自托管</a>
+      <a href="#download" className="hover:text-[#0A84FF] transition">下载</a>
       <a href="#faq" className="hover:text-[#0A84FF] transition">FAQ</a>
     </div>
     <Link to="/app" className="text-sm font-medium text-white px-4 py-2 rounded-full hover:opacity-90 transition" style={{"background": "#0B0B0E"}}>
