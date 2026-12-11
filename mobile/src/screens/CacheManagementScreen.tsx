@@ -103,6 +103,13 @@ export default function CacheManagementScreen() {
             }
           }
           if (!isCurrent()) return;
+          try {
+            const expoImage = require('expo-image');
+            await expoImage?.Image?.clearDiskCache?.();
+          } catch {
+            /* ignore optional image cache clear errors */
+          }
+          if (!isCurrent()) return;
           await loadCache();
           if (isCurrent()) setNotice('缓存已清理');
         } catch (e: any) {
@@ -125,7 +132,12 @@ export default function CacheManagementScreen() {
   return (
     <ScrollView style={[styles.container, { backgroundColor: c.surfaceSecondary }]}
       contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 20 }}>
-      {!!notice && <Text accessibilityRole="alert" style={{ color: c.text, marginBottom: 12 }}>{notice}</Text>}
+      {!!notice && (
+        <View style={[styles.noticeCard, { backgroundColor: c.cardBg, borderColor: c.borderLight }]}>
+          <Ionicons name="checkmark-circle-outline" size={18} color={c.primary} />
+          <Text accessibilityRole="alert" style={{ color: c.text, fontSize: 13, flex: 1 }}>{notice}</Text>
+        </View>
+      )}
 
       {/* Total */}
       <View style={[styles.totalCard, { backgroundColor: c.cardBg }]}>
@@ -175,7 +187,7 @@ export default function CacheManagementScreen() {
       )}
 
       <Text style={[styles.hint, { color: c.textTertiary }]}>
-        仅清理已下载的音频、视频缓存，草稿和待发布的录音会保留。再次播放时会重新下载。
+        清理已下载的音频、视频与图片缓存，草稿和待发布内容会保留。再次查看时会重新下载。
       </Text>
     </ScrollView>
   );
@@ -183,6 +195,10 @@ export default function CacheManagementScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  noticeCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderRadius: UI.radius.card, borderWidth: 1, padding: 12, marginBottom: 12,
+  },
   totalCard: {
     borderRadius: UI.radius.card, padding: 28, alignItems: 'center', marginBottom: 12,
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 3,

@@ -38,7 +38,7 @@ import { useHoldToRecord } from '../hooks/useHoldToRecord';
 import { xAlert, xConfirm, xActionSheet } from '../utils/crossAlert';
 import { useDraftAutosave } from '../hooks/useDraftAutosave';
 import { isScopedDraftKey, isUnchangedEditDraft, readDraft, writeDraft } from '../services/drafts';
-import { retainMedia, pruneRetainedMedia, type PendingMedia } from '../services/pendingMedia';
+import { retainMedia, pruneRetainedMedia, resolvePendingMediaUri, type PendingMedia } from '../services/pendingMedia';
 import { COMPOSE_TOOLBAR_LABELS } from '../utils/composeToolbarLabels';
 
 import { useAudioPlayer, setAudioModeAsync } from 'expo-audio';
@@ -212,6 +212,7 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
     editItem ? `${regularDraftKey}:edit:${editItem.id}` : regularDraftKey);
   const [restoredDraft, setRestoredDraft] = useState(false);
   const [pendingMedia, setPendingMedia] = useState<PendingMedia[]>([]);
+  const [brokenPendingIds, setBrokenPendingIds] = useState<Record<string, boolean>>({});
   const [uploadError, setUploadError] = useState('');
   const uploadBusy = useRef(false);
   const leavingRef = useRef(false);
@@ -624,11 +625,15 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
           </TouchableOpacity>
         </View>}
       </View>}
-      <DraftStatus visibility={visibility} onVisibility={() => setVisibility(value => value === 'public' ? 'private' : 'public')}
-        status={autosave.status} onSave={() => { void autosave.save().catch(() => {}); }} pending={pendingMedia} uploading={uploading} error={uploadError}
-        onReplaceItem={item => { void replacePendingMedia(item); }}
-        onPreviewImage={uri => { Keyboard.dismiss(); setPreviewImage(uri); }}
-        onRemove={id => { setPendingMedia(prev => prev.filter(item => item.id !== id)); setUploadError(''); }} />
+      <DraftStatus
+        visibility={visibility}
+        onVisibility={() => setVisibility(value => value === 'public' ? 'private' : 'public')}
+        status={autosave.status}
+        onSave={() => { void autosave.save().catch(() => {}); }}
+        pending={pendingMedia}
+        uploading={uploading}
+        error={uploadError}
+      />
       {restoredDraft && <Text accessibilityLiveRegion="polite" style={{ color: c.textSecondary, fontSize: 13, paddingHorizontal: 16, paddingVertical: 6 }}>已恢复上次未完成内容</Text>}
       {/* 编辑区 / 预览区 */}
       {editMode === 'edit' ? (
@@ -658,10 +663,11 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
       {editMode === 'edit' && (
         <>
         <View style={[styles.bottomInfo, { backgroundColor: c.surface }]}>
-        {/* 附件预览 */}
-        {attachments.length > 0 && (
+        {/* 统一附件区：已上传附件 + 待上传/上传中/失败/丢失附件同区展示 */}
+        {(attachments.length > 0 || pendingMedia.length > 0) && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always"
-            contentContainerStyle={{ paddingHorizontal: 12, gap: 8, paddingVertical: 6 }}>
+            testID="compose-attachment-tray"
+            contentContainerStyle={{ paddingHorizontal: 12, gap: 10, paddingVertical: 8 }}>
             {attachments.map(att => (
               <View key={att.uid} style={styles.attachmentItem}>
                 {att.type === 'image' ? (
@@ -681,6 +687,81 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
                 <TouchableOpacity style={styles.removeBtn} onPress={() => setAttachments(p => p.filter(a => a.uid !== att.uid))} hitSlop={{ top: 11, bottom: 11, left: 11, right: 11 }} accessibilityRole="button" accessibilityLabel="删除附件"><Ionicons name="close" size={12} color="#fff" /></TouchableOpacity>
               </View>
             ))}
+            {pendingMedia.map(item => {
+              const isImage = item.mime?.startsWith('image/');
+              const isVideo = item.mime?.startsWith('video/');
+              const isAudio = item.mime?.startsWith('audio/') || item.name.startsWith('voice_');
+              const resolvedUri = typeof resolvePendingMediaUri === 'function' ? resolvePendingMediaUri(item.uri) : item.uri;
+              const isBroken = Boolean(brokenPendingIds[item.id]);
+              const isFailed = Boolean(item.error) || isBroken;
+              const displayName = item.name.startsWith('voice_') ? '语音记录' : item.name;
+              const badgeText = uploading ? '处理中' : isBroken ? '丢失·替换' : item.error ? '失败·替换' : '待上传';
+              const onCardPress = () => {
+                if (isFailed) {
+                  void replacePendingMedia(item);
+                } else if (isImage) {
+                  Keyboard.dismiss();
+                  setPreviewImage(resolvedUri);
+                } else {
+                  void replacePendingMedia(item);
+                }
+              };
+              return (
+                <View key={item.id} style={styles.attachmentItem}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={isFailed ? `替换待上传附件 ${item.name}` : isImage ? `预览待上传图片 ${item.name}` : `待上传附件 ${item.name}`}
+                    disabled={uploading}
+                    onPress={onCardPress}
+                    style={[
+                      styles.pendingCard,
+                      {
+                        backgroundColor: c.borderLight,
+                        borderColor: isFailed ? c.danger : c.border,
+                      },
+                    ]}
+                  >
+                    {isImage && !isBroken ? (
+                      <Image
+                        source={{ uri: resolvedUri }}
+                        style={styles.pendingThumb}
+                        contentFit="cover"
+                        onError={() => setBrokenPendingIds(prev => (prev[item.id] ? prev : { ...prev, [item.id]: true }))}
+                      />
+                    ) : (
+                      <View style={styles.pendingIconBody}>
+                        <Ionicons
+                          name={isBroken ? 'alert-circle-outline' : isVideo ? 'videocam' : isAudio ? 'mic' : 'document'}
+                          size={20}
+                          color={isFailed ? c.danger : c.primary}
+                        />
+                        <Text style={[styles.fileName, { color: c.textSecondary }]} numberOfLines={1}>
+                          {displayName}
+                        </Text>
+                      </View>
+                    )}
+                    <View style={[styles.pendingBadge, { backgroundColor: isFailed ? 'rgba(220,38,38,0.88)' : 'rgba(15,23,42,0.72)' }]}>
+                      <Text style={styles.pendingBadgeText} numberOfLines={1}>{badgeText}</Text>
+                    </View>
+                  </TouchableOpacity>
+                  {isImage && !isBroken && (
+                    <Text style={[styles.pendingCaption, { color: c.textTertiary }]} numberOfLines={1}>
+                      {displayName}
+                    </Text>
+                  )}
+                  <TouchableOpacity
+                    style={styles.removeBtn}
+                    disabled={uploading}
+                    onPress={() => { setPendingMedia(prev => prev.filter(p => p.id !== item.id)); setUploadError(''); }}
+                    hitSlop={{ top: 11, bottom: 11, left: 11, right: 11 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`移除待上传附件 ${item.name}`}
+                  >
+                    <Ionicons name="close" size={12} color="#fff" />
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
           </ScrollView>
         )}
 
@@ -784,10 +865,16 @@ const styles = StyleSheet.create({
   previewPlaceholder: { fontSize: 16, fontStyle: 'italic', textAlign: 'center', marginTop: 60 },
   bottomInfo: { },
   tagsRow: { flexDirection: 'row', alignItems: 'center' },
-  attachmentItem: { position: 'relative' },
-  attachmentImage: { width: 60, height: 60, borderRadius: 8 },
-  filePlaceholder: { width: 60, height: 60, borderRadius: 8, borderWidth: 1, justifyContent: 'center', alignItems: 'center', padding: 2 },
-  fileName: { fontSize: 12, marginTop: 1, textAlign: 'center' },
+  attachmentItem: { position: 'relative', width: 64 },
+  attachmentImage: { width: 64, height: 64, borderRadius: 10 },
+  filePlaceholder: { width: 64, height: 64, borderRadius: 10, borderWidth: 1, justifyContent: 'center', alignItems: 'center', padding: 4 },
+  pendingCard: { width: 64, height: 64, borderRadius: 10, borderWidth: 1, overflow: 'hidden', position: 'relative', justifyContent: 'center', alignItems: 'center' },
+  pendingThumb: { width: '100%', height: '100%' },
+  pendingIconBody: { flex: 1, width: '100%', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 14 },
+  pendingBadge: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingVertical: 2, paddingHorizontal: 3, alignItems: 'center' },
+  pendingBadgeText: { color: '#fff', fontSize: 10, fontWeight: '600' },
+  pendingCaption: { fontSize: 10, marginTop: 2, textAlign: 'center' },
+  fileName: { fontSize: 11, marginTop: 2, textAlign: 'center' },
   removeBtn: { position: 'absolute', top: -4, right: -4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center' },
   tagList: { paddingHorizontal: 12, gap: 16, alignItems: 'center', minHeight: 44 },
   tagChoice: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5 },

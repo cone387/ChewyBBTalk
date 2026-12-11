@@ -94,9 +94,9 @@ export default function StorageSettingsScreen() {
   return (
     <KeyboardAvoidingView keyboardVerticalOffset={headerHeight} style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView keyboardShouldPersistTaps="handled" style={[styles.container, { backgroundColor: c.surfaceSecondary }]} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 20, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
-      {notice && <View accessibilityRole="alert" style={{ marginBottom: 16 }}>
-        <Text style={{ color: c.text, fontWeight: '600' }}>{notice.title}</Text>
-        <Text style={{ color: c.textSecondary, marginTop: 4 }}>{notice.message}</Text>
+      {notice && <View accessibilityRole="alert" style={{ marginBottom: 14, padding: 14, borderRadius: UI.radius.card, backgroundColor: c.cardBg, borderWidth: 1, borderColor: c.borderLight }}>
+        <Text style={{ color: c.text, fontWeight: '600', fontSize: 14 }}>{notice.title}</Text>
+        <Text style={{ color: c.textSecondary, marginTop: 4, fontSize: 13, lineHeight: 19 }}>{notice.message}</Text>
       </View>}
       {!!error && <View style={{ marginBottom: 16 }}>
         <Text accessibilityRole="alert" style={{ color: c.danger }}>{error}</Text>

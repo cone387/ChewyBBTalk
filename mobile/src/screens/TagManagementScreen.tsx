@@ -126,7 +126,15 @@ export default function TagManagementScreen() {
       onReordered={reorder}
       onDragBegin={() => setDragging(true)}
       onDragEnd={() => setDragging(false)}
-      ListHeaderComponent={orderStatus || error ? <View style={{ paddingBottom: 12 }}>
+      ListHeaderComponent={(tags.length > 0 || orderStatus || error) ? <View style={{ paddingBottom: 10 }}>
+        {tags.length > 0 && !error && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: orderStatus ? 8 : 2, paddingHorizontal: 4 }}>
+            <Ionicons name="information-circle-outline" size={15} color={c.textTertiary} />
+            <Text style={{ fontSize: 12, color: c.textTertiary, flex: 1 }}>
+              长按右侧手柄可拖动排序，点按标签可改名或换色
+            </Text>
+          </View>
+        )}
         {!!orderStatus && <Text accessibilityLiveRegion="polite" style={[styles.status, { color: c.textSecondary }]}>{orderStatus}</Text>}
         {!!error && <View style={{ marginTop: 12 }}>
         <Text accessibilityRole="alert" style={{ color: c.danger }}>{error}</Text>

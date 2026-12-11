@@ -102,23 +102,13 @@ function VideoCard({ attachment, autoPlay }: Props) {
   }
 
   return (
-    <View style={styles.videoWrap}>
-      <ActiveVideo attachment={attachment} onError={failed} />
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityLabel="关闭视频"
-        style={styles.closeBtn}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        onPress={() => setRequested(false)}
-      >
-        <Ionicons name="close" size={16} color="#fff" />
-      </TouchableOpacity>
-    </View>
+    <ActiveVideo attachment={attachment} onError={failed} onClose={() => setRequested(false)} />
   );
 }
 
-function ActiveVideo({ attachment, onError }: { attachment: Attachment; onError: () => void }) {
+function ActiveVideo({ attachment, onError, onClose }: { attachment: Attachment; onError: () => void; onClose: () => void }) {
   const player = useVideoPlayer(buildImageSource(attachment.url));
+  const videoViewRef = React.useRef<any>(null);
   usePauseOnPrivacySuspension(player);
   useEffect(() => {
     const subscription = player.addListener('statusChange', ({ status }) => {
@@ -140,16 +130,46 @@ function ActiveVideo({ attachment, onError }: { attachment: Attachment; onError:
     };
   }, [player, onError]);
 
+  const enterFullscreen = () => {
+    try {
+      void videoViewRef.current?.enterFullscreen?.();
+    } catch {
+      /* native controls still allow fullscreen */
+    }
+  };
+
   return (
     <View style={styles.videoWrap}>
       <VideoView
+        ref={videoViewRef}
         player={player}
         style={styles.videoView}
+        allowsFullscreen
         allowsPictureInPicture={false}
         contentFit="contain"
         nativeControls
         accessibilityLabel={`播放视频 ${attachment.originalFilename || attachment.filename || ''}`}
       />
+      <View style={styles.overlayActions}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="全屏播放"
+          style={styles.overlayBtn}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          onPress={enterFullscreen}
+        >
+          <Ionicons name="expand-outline" size={16} color="#fff" />
+        </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="关闭视频"
+          style={styles.overlayBtn}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          onPress={onClose}
+        >
+          <Ionicons name="close" size={16} color="#fff" />
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -192,10 +212,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(220,38,38,0.85)',
   },
   errorText: { color: '#fff', fontSize: 12, fontWeight: '500' },
-  closeBtn: {
+  overlayActions: {
     position: 'absolute',
     top: 10,
     right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  overlayBtn: {
     width: 30,
     height: 30,
     borderRadius: 15,

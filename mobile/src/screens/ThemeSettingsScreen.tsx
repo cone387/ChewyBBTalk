@@ -9,13 +9,38 @@ export default function ThemeSettingsScreen() {
   const { theme, setThemeKey, themePreference } = useTheme();
   const c = theme.colors;
   const insets = useSafeAreaInsets();
+  const systemActive = themePreference === 'system';
 
   return (
     <View style={[styles.container, { backgroundColor: c.surfaceSecondary }]}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 20 }]}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}>
         <Text style={[styles.hint, { color: c.textSecondary }]}>选择你喜欢的主题风格</Text>
-        <TouchableOpacity accessibilityRole="radio" accessibilityLabel="跟随系统" accessibilityState={{ selected: themePreference === 'system' }} onPress={() => setThemeKey('system')} style={[styles.card, { backgroundColor: c.cardBg, borderColor: c.border, borderWidth: 1, minHeight: 60 }]}>
-          <View style={styles.row}><Ionicons name="phone-portrait-outline" size={24} color={c.primary} /><View style={{ flex: 1 }}><Text style={[styles.name, { color: c.text }]}>跟随系统</Text><Text style={{ color: c.textSecondary, fontSize: 13 }}>随设备自动切换浅色与深色</Text></View>{themePreference === 'system' && <Ionicons name="checkmark-circle" size={24} color={c.primary} />}</View>
+        <TouchableOpacity
+          accessibilityRole="radio"
+          accessibilityLabel="跟随系统"
+          accessibilityState={{ selected: systemActive }}
+          onPress={() => setThemeKey('system')}
+          style={[
+            styles.card,
+            {
+              backgroundColor: c.cardBg,
+              borderColor: systemActive ? c.primary : c.borderLight,
+              borderWidth: systemActive ? 2 : 1,
+              minHeight: 60,
+            },
+          ]}
+        >
+          <View style={styles.row}>
+            <View style={[styles.systemIconWrap, { backgroundColor: c.primaryLight }]}>
+              <Ionicons name="phone-portrait-outline" size={22} color={c.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.name, { color: c.text, marginBottom: 2 }]}>跟随系统</Text>
+              <Text style={{ color: c.textSecondary, fontSize: 13 }}>随设备自动切换浅色与深色</Text>
+              {systemActive && <Text style={{ color: c.primary, fontSize: 12, marginTop: 3 }}>当前生效：{theme.name}</Text>}
+            </View>
+            {systemActive && <Ionicons name="checkmark-circle" size={24} color={c.primary} />}
+          </View>
         </TouchableOpacity>
         {THEMES.map(t => {
           const active = t.key === themePreference;
@@ -61,6 +86,7 @@ const styles = StyleSheet.create({
   hint: { fontSize: 13, marginBottom: 12 },
   card: { borderRadius: UI.radius.card, padding: 14, marginBottom: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  systemIconWrap: { width: 44, height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   preview: { width: 60, height: 80, borderRadius: 8, overflow: 'hidden', borderWidth: 1 },
   previewBar: { height: 14, borderBottomWidth: 0.5 },
   previewBody: { flex: 1, padding: 4, justifyContent: 'space-between' },

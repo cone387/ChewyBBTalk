@@ -25,6 +25,7 @@ export default function AccountSecurityScreen({ onLogout }: Props) {
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [repeatPassword, setRepeatPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
   const [changing, setChanging] = useState(false);
   const busyRef = useRef(false);
   const aliveRef = useRef(true);
@@ -113,31 +114,57 @@ export default function AccountSecurityScreen({ onLogout }: Props) {
     <KeyboardAvoidingView keyboardVerticalOffset={headerHeight} style={[styles.container, { backgroundColor: c.surfaceSecondary }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 32 }]}>
         <Text style={[styles.sectionTitle, { color: c.textSecondary }]}>账号信息</Text>
-        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate('ProfileEdit')} style={[styles.dangerCard, { backgroundColor: c.cardBg, borderColor: c.border, marginBottom: 20 }]}>
-          <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{user?.display_name || user?.username || '我的账号'}</Text>
-          <Text style={{ color: c.textSecondary, lineHeight: 22, marginTop: 8 }}>{user?.email || '尚未填写邮箱，建议添加可用邮箱用于找回账号'}</Text>
-          <Text style={{ color: c.primary, marginTop: 12 }}>编辑账号信息</Text>
+        <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate('ProfileEdit')} style={[styles.profileRowCard, { backgroundColor: c.cardBg, borderColor: c.borderLight }]}>
+          <View style={[styles.profileIcon, { backgroundColor: c.primaryLight }]}>
+            <Ionicons name="person-outline" size={20} color={c.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: c.text, fontSize: 16, fontWeight: '600' }}>{user?.display_name || user?.username || '我的账号'}</Text>
+            <Text style={{ color: c.textSecondary, fontSize: 13, marginTop: 3 }}>{user?.email || '尚未填写邮箱，建议添加可用邮箱用于找回账号'}</Text>
+          </View>
+          <Text style={{ color: c.primary, fontSize: 13, fontWeight: '500', marginRight: 4 }}>编辑账号信息</Text>
+          <Ionicons name="chevron-forward" size={16} color={c.textTertiary} />
         </TouchableOpacity>
+
         <Text style={[styles.sectionTitle, { color: c.textSecondary }]}>修改密码</Text>
-        <View style={[styles.dangerCard, { backgroundColor: c.cardBg, borderColor: c.border, marginBottom: 20 }]}>
-          <Text style={{ color: c.textSecondary, lineHeight: 22, marginBottom: 16 }}>修改后，需要在所有设备上重新登录。</Text>
+        <View style={[styles.dangerCard, { backgroundColor: c.cardBg, borderColor: c.borderLight, marginBottom: 20 }]}>
+          <View style={styles.cardTitleRow}>
+            <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 20, flex: 1 }}>修改后，需要在所有设备上重新登录。</Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={showPasswords ? '隐藏密码' : '显示密码'}
+              onPress={() => setShowPasswords(v => !v)}
+              style={styles.eyeToggle}
+            >
+              <Ionicons name={showPasswords ? 'eye-off-outline' : 'eye-outline'} size={18} color={c.textSecondary} />
+              <Text style={{ color: c.textSecondary, fontSize: 12 }}>{showPasswords ? '隐藏' : '显示'}</Text>
+            </TouchableOpacity>
+          </View>
           {[{ label: '当前密码', value: oldPassword, change: setOldPassword }, { label: '新密码（至少 8 位）', value: newPassword, change: setNewPassword }, { label: '再次输入新密码', value: repeatPassword, change: setRepeatPassword }].map((field, index) => <View key={field.label}>
-            <Text style={{ color: c.text, marginBottom: 8 }}>{field.label}</Text>
-            <TextInput testID={`account-password-${index}`} accessibilityLabel={field.label} value={field.value} onChangeText={field.change} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType={index === 0 ? 'password' : 'newPassword'} editable={!changing && !deleting} style={[styles.passwordInput, { minHeight: 48, color: c.text, borderColor: c.border, backgroundColor: c.surfaceSecondary }]} />
+            <Text style={{ color: c.text, fontSize: 14, fontWeight: '500', marginBottom: 6 }}>{field.label}</Text>
+            <TextInput testID={`account-password-${index}`} accessibilityLabel={field.label} value={field.value} onChangeText={field.change} secureTextEntry={!showPasswords} autoCapitalize="none" autoCorrect={false} textContentType={index === 0 ? 'password' : 'newPassword'} editable={!changing && !deleting} style={[styles.passwordInput, { minHeight: 46, color: c.text, borderColor: c.border, backgroundColor: c.surfaceSecondary }]} />
           </View>)}
           {!!passwordMessage && <Text accessibilityLiveRegion="polite" style={{ color: c.danger, marginBottom: 12 }}>{passwordMessage}</Text>}
-          <TouchableOpacity accessibilityRole="button" disabled={changing || deleting} onPress={changePassword} style={[styles.deleteBtn, { backgroundColor: c.primary, minHeight: 48 }]}>{changing ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontWeight: '600' }}>更新密码</Text>}</TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" disabled={changing || deleting} onPress={changePassword} style={[styles.deleteBtn, { backgroundColor: c.primary, minHeight: 46 }]}>{changing ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontWeight: '600', fontSize: 15 }}>更新密码</Text>}</TouchableOpacity>
         </View>
         {/* 删除账号区域 */}
-        <Text style={[styles.sectionTitle, { color: c.danger }]}>删除账号</Text>
+        <Text style={[styles.sectionTitle, { color: c.danger }]}>危险操作</Text>
         <View style={[styles.dangerCard, { backgroundColor: c.cardBg, borderColor: c.danger + '30' }]}>
           <View style={styles.dangerHeader}>
             <Ionicons name="warning-outline" size={20} color={c.danger} />
             <Text style={[styles.dangerHeaderText, { color: c.danger }]}>删除账号</Text>
           </View>
           <Text style={[styles.dangerDesc, { color: c.textSecondary }]}>
-            删除账号后，您的所有数据将被永久清除且无法恢复，包括碎碎念、标签、附件文件等。建议在删除前先通过「数据管理」导出您的数据。
+            删除账号后，您的所有数据将被永久清除且无法恢复，包括碎碎念、标签、附件文件等。建议在删除前先通过「备份与导出」保存您的数据副本。
           </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={() => navigation.navigate('DataManagement')}
+            style={[styles.backupLinkBtn, { borderColor: c.border }]}
+          >
+            <Ionicons name="download-outline" size={16} color={c.primary} />
+            <Text style={{ color: c.primary, fontSize: 14, fontWeight: '500' }}>先前往备份与导出</Text>
+          </TouchableOpacity>
 
 
           {!showDeleteConfirm ? (
@@ -200,8 +227,19 @@ export default function AccountSecurityScreen({ onLogout }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scrollContent: { padding: 16, paddingTop: 12 },
-  sectionTitle: { fontSize: 14, fontWeight: '600', marginTop: 8, marginBottom: 10, marginLeft: 4 },
+  scrollContent: { padding: 16, paddingTop: 12, width: '100%', maxWidth: 760, alignSelf: 'center' },
+  sectionTitle: { fontSize: 13, fontWeight: '600', marginTop: 8, marginBottom: 8, marginLeft: 4 },
+  profileRowCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    borderRadius: UI.radius.card, borderWidth: 1, padding: 16, marginBottom: 16,
+  },
+  profileIcon: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
+  eyeToggle: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8 },
+  backupLinkBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    borderRadius: UI.radius.pill, borderWidth: 1, paddingVertical: 10, marginBottom: 10,
+  },
   dangerCard: {
     borderRadius: UI.radius.card, borderWidth: 1, padding: 18,
   },

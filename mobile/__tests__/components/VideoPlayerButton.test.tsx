@@ -10,6 +10,8 @@ jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('expo-video', () => {
   const player = { play: jest.fn(), pause: jest.fn(), addListener: jest.fn(() => ({ remove: jest.fn() })) };
   const thumbPlayer = {
+    status: 'readyToPlay',
+    replaceAsync: jest.fn().mockResolvedValue(undefined),
     generateThumbnailsAsync: jest.fn().mockResolvedValue([]),
     release: jest.fn(),
   };
@@ -89,7 +91,8 @@ describe('VideoPlayerButton', () => {
     await mount(att());
     await act(async () => { tree.root.findByType('TouchableOpacity').props.onPress(); });
     const listener = player.addListener.mock.results.at(-1).value;
-    await act(async () => { tree.root.findByType('TouchableOpacity').props.onPress(); });
+    const closeBtn = tree.root.findAllByType('TouchableOpacity').find((n: any) => n.props.accessibilityLabel === '关闭视频');
+    await act(async () => { closeBtn.props.onPress(); });
     expect(tree.root.findAllByType('VideoView')).toHaveLength(0);
     expect(player.pause).toHaveBeenCalledTimes(1);
     expect(listener.remove).toHaveBeenCalledTimes(1);
@@ -126,7 +129,8 @@ describe('VideoPlayerButton', () => {
     thumbPlayer.generateThumbnailsAsync.mockResolvedValueOnce([fakeFrame]);
     await mount(att({ uid: 'v-thumb', url: 'https://media.example/thumb.mp4' }));
     await act(async () => { await Promise.resolve(); });
-    expect(createVideoPlayer).toHaveBeenCalledWith({ uri: 'https://media.example/thumb.mp4' });
+    expect(createVideoPlayer).toHaveBeenCalledWith(null);
+    expect(thumbPlayer.replaceAsync).toHaveBeenCalledWith({ uri: 'https://media.example/thumb.mp4' });
     expect(thumbPlayer.generateThumbnailsAsync).toHaveBeenCalledWith([0], { maxWidth: 720 });
     expect(thumbPlayer.release).toHaveBeenCalled();
     expect(tree.root.findAllByType('Image')).toHaveLength(1);

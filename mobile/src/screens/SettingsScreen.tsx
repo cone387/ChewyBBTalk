@@ -81,8 +81,9 @@ export default function SettingsScreen({ onLogout }: Props) {
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
-  const { theme } = useTheme();
+  const { theme, themePreference } = useTheme();
   const c = theme.colors;
+  const themeLabel = themePreference === 'system' ? '跟随系统' : theme.name;
 
   // 页面获得焦点时刷新用户信息（从 ProfileEdit 返回后头像等即时更新）
   useFocusEffect(useCallback(() => {
@@ -107,6 +108,8 @@ export default function SettingsScreen({ onLogout }: Props) {
   };
 
   const renderItem = (item: MenuItem, isLast: boolean) => {
+    const isAction = item.key === 'lock-now';
+    const rightMeta = item.key === 'theme' ? themeLabel : undefined;
     const content = (
       <View style={[styles.menuRow, !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }]}>
         <View style={[styles.menuIcon, { backgroundColor: c.primaryLight }]}>
@@ -116,7 +119,14 @@ export default function SettingsScreen({ onLogout }: Props) {
           <Text style={[styles.menuTitle, { color: c.text }]}>{item.title}</Text>
           <Text style={[styles.menuSubtitle, { color: c.textSecondary }]}>{item.subtitle}</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color={c.textTertiary} />
+        {rightMeta ? <Text style={[styles.menuMeta, { color: c.textTertiary }]}>{rightMeta}</Text> : null}
+        {isAction ? (
+          <View style={[styles.actionPill, { backgroundColor: c.primaryLight }]}>
+            <Text style={[styles.actionPillText, { color: c.primary }]}>锁定</Text>
+          </View>
+        ) : (
+          <Ionicons name="chevron-forward" size={18} color={c.textTertiary} />
+        )}
       </View>
     );
 
@@ -203,6 +213,9 @@ const styles = StyleSheet.create({
   menuInfo: { flex: 1 },
   menuTitle: { fontSize: 15, fontWeight: '600' },
   menuSubtitle: { fontSize: 12, marginTop: 2 },
+  menuMeta: { fontSize: 12, marginRight: 6 },
+  actionPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  actionPillText: { fontSize: 12, fontWeight: '600' },
   logoutBar: { marginTop: 24 },
   logoutBtn: {
     flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6,

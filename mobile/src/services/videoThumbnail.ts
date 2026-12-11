@@ -6,8 +6,9 @@ import { getSession, isCurrentSession, onSessionChange } from './session';
 
 const MAX_CACHE_ENTRIES = 30;
 const MAX_CONCURRENT = 2;
+const READY_TIMEOUT_MS = 8000;
 
-const cache = new Map<string, VideoThumbnail | null>();
+const cache = new Map<string, VideoThumbnail>();
 const inflight = new Map<string, Promise<VideoThumbnail | null>>();
 
 let activeCount = 0;
@@ -48,7 +49,7 @@ function releaseSlot() {
   if (next) next();
 }
 
-function setCache(key: string, value: VideoThumbnail | null) {
+function setCache(key: string, value: VideoThumbnail) {
   if (cache.has(key)) cache.delete(key);
   cache.set(key, value);
   while (cache.size > MAX_CACHE_ENTRIES) {
@@ -64,14 +65,47 @@ function setCache(key: string, value: VideoThumbnail | null) {
   }
 }
 
-export function getCachedVideoThumbnail(url: string): VideoThumbnail | null | undefined {
+function waitUntilReady(player: any): Promise<boolean> {
+  if (!player || player.status === 'readyToPlay') return Promise.resolve(true);
+  if (player.status === 'error') return Promise.resolve(false);
+  if (typeof player.addListener !== 'function') return Promise.resolve(true);
+  return new Promise<boolean>(resolve => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let subscription: { remove?: () => void } | undefined;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      try {
+        subscription?.remove?.();
+      } catch {
+        /* ignore */
+      }
+      resolve(ok);
+    };
+    timer = setTimeout(() => finish(true), READY_TIMEOUT_MS);
+    try {
+      subscription = player.addListener('statusChange', ({ status }: { status?: string }) => {
+        if (status === 'readyToPlay') finish(true);
+        else if (status === 'error') finish(false);
+      });
+    } catch {
+      finish(true);
+    }
+  });
+}
+
+export function getCachedVideoThumbnail(url: string): VideoThumbnail | undefined {
   const session = getSession();
   return cache.get(`${session.generation}:${url}`);
 }
 
 /**
- * Extracts a single preview frame using a short-lived native VideoPlayer and
- * releases the decoder immediately so scrolling feeds hold no idle decoders.
+ * Extracts a single preview frame using a short-lived native VideoPlayer.
+ * Awaits `replaceAsync` + player readiness so `currentItem.asset` is populated
+ * on iOS/Android before generating the thumbnail, then immediately releases
+ * the temporary decoder so scrolling feeds hold no idle decoders.
  */
 export async function loadVideoThumbnail(url: string): Promise<VideoThumbnail | null> {
   if (Platform.OS === 'web' || !url) return null;
@@ -80,7 +114,8 @@ export async function loadVideoThumbnail(url: string): Promise<VideoThumbnail | 
 
   const session = getSession();
   const key = `${session.generation}:${url}`;
-  if (cache.has(key)) return cache.get(key) ?? null;
+  const cached = cache.get(key);
+  if (cached) return cached;
   const existing = inflight.get(key);
   if (existing) return existing;
 
@@ -90,12 +125,37 @@ export async function loadVideoThumbnail(url: string): Promise<VideoThumbnail | 
     try {
       if (!isCurrentSession(session)) return null;
       const source = buildImageSource(url);
-      tempPlayer = createPlayer(source);
+      tempPlayer = createPlayer(null);
       if (!tempPlayer || typeof tempPlayer.generateThumbnailsAsync !== 'function') {
         return null;
       }
-      const frames = await tempPlayer.generateThumbnailsAsync([0], { maxWidth: 720 });
-      const thumb = Array.isArray(frames) && frames.length > 0 ? frames[0] : null;
+      if (typeof tempPlayer.replaceAsync === 'function') {
+        await tempPlayer.replaceAsync(source);
+      } else {
+        try {
+          tempPlayer.release?.();
+        } catch {
+          /* ignore */
+        }
+        tempPlayer = createPlayer(source);
+      }
+      if (!isCurrentSession(session)) return null;
+      const ready = await waitUntilReady(tempPlayer);
+      if (!ready || !isCurrentSession(session)) return null;
+
+      let thumb: VideoThumbnail | null = null;
+      for (const time of [0, 0.2]) {
+        try {
+          const frames = await tempPlayer.generateThumbnailsAsync([time], { maxWidth: 720 });
+          if (Array.isArray(frames) && frames.length > 0 && frames[0]) {
+            thumb = frames[0];
+            break;
+          }
+        } catch {
+          /* try fallback timestamp */
+        }
+      }
+      if (!thumb) return null;
       if (!isCurrentSession(session)) {
         try {
           (thumb as any)?.release?.();
