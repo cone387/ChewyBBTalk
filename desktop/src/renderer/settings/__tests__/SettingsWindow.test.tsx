@@ -192,7 +192,7 @@ it('shows the about pane with version and update affordances', async () => {
   await act(() => dom.dispatch(q('.settings-update-btn')[0], { type: 'click' }));
   expect(state.check).toHaveBeenCalledTimes(1);
   await act(() => dom.dispatch(q('.settings-clear-btn')[0], { type: 'click' }));
-  expect(desktop.shell.openExternal).toHaveBeenCalledWith('https://github.com/cone387/ChewyBBTalk/releases/tag/desktop-stable');
+  expect(desktop.shell.openExternal).toHaveBeenCalledWith('https://bbtalk.cone387.top/about');
 });
 
 it('drives update state changes through the matching actions', async () => {

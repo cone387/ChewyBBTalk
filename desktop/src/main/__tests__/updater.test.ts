@@ -75,7 +75,7 @@ it('waits for draft save and ignores duplicate install requests', async () => {
   expect(mocks.install).not.toHaveBeenCalled(); expect(mocks.hide).toHaveBeenCalledTimes(1);
   mocks.compose.emit('closed'); await pending;
   expect(mocks.install).toHaveBeenCalledTimes(1);
-  expect(mocks.install).toHaveBeenCalledWith(false, true);
+  expect(mocks.install).toHaveBeenCalledWith(true, true);
 });
 it('keeps a downloaded update available when saving times out, with no delayed installation', async () => {
   const update = await setup();

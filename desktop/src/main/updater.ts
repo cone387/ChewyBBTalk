@@ -5,12 +5,22 @@ import { showSettingsWindow } from './windows/settingsWindow';
 import { addAppLog } from './logger';
 import type { UpdateState } from '../shared/ipc-types';
 
-const { autoUpdater } = updater;
+const getAutoUpdater = () => updater.autoUpdater;
 let state: UpdateState = { status: 'idle' };
 let checking: Promise<unknown> | undefined;
 let downloading: Promise<unknown> | undefined;
+const listeners = new Set<(next: UpdateState) => void>();
+
+export function onUpdateStateChange(cb: (next: UpdateState) => void): () => void {
+  listeners.add(cb);
+  return () => { listeners.delete(cb); };
+}
+
 function setState(next: UpdateState) {
   state = next;
+  for (const cb of listeners) {
+    try { cb(state); } catch { /* ignore */ }
+  }
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) window.webContents.send('updates:changed', state);
   }
@@ -32,7 +42,7 @@ export async function checkForUpdate() {
   if (state.status === 'unsupported' || downloading || ['downloaded', 'installing'].includes(state.status)) return state;
   if (!checking) {
     setState({ status: 'checking' });
-    checking = Promise.resolve().then(() => autoUpdater.checkForUpdates()).catch(failure).finally(() => { checking = undefined; });
+    checking = Promise.resolve().then(() => getAutoUpdater().checkForUpdates()).catch(failure).finally(() => { checking = undefined; });
   }
   await checking;
   return state;
@@ -42,7 +52,7 @@ export async function downloadUpdate() {
   if (state.status !== 'available') return state;
   const version = state.version;
   setState({ status: 'downloading', version, percent: 0 });
-  downloading = Promise.resolve().then(() => autoUpdater.downloadUpdate()).catch(failure).finally(() => { downloading = undefined; });
+  downloading = Promise.resolve().then(() => getAutoUpdater().downloadUpdate()).catch(failure).finally(() => { downloading = undefined; });
   await downloading;
   return state;
 }
@@ -67,7 +77,7 @@ export async function installUpdate() {
   setState({ ...ready, status: 'installing' });
   try {
     await saveBeforeInstall();
-    autoUpdater.quitAndInstall(false, true);
+    getAutoUpdater().quitAndInstall(true, true);
   } catch (error) {
     setState({ ...ready, message: error instanceof Error ? error.message : '安装失败，请重试。' });
   }
@@ -82,6 +92,7 @@ export function registerUpdater() {
     setState({ status: 'unsupported', message: !app.isPackaged ? '开发模式不检查更新，请使用安装版。' : '此平台请从发布页下载更新；当前自动更新支持 Windows 安装版。' });
     return;
   }
+  const autoUpdater = getAutoUpdater();
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.allowPrerelease = false;
@@ -96,8 +107,8 @@ export function registerUpdater() {
   autoUpdater.on('update-downloaded', info => {
     setState({ status: 'downloaded', version: info.version });
     if (Notification.isSupported()) {
-      const notice = new Notification({ title: 'BBTalk 更新已就绪', body: `v${info.version} 已下载，打开设置后可保存草稿并重启安装。` });
-      notice.on('click', showSettingsWindow); notice.show();
+      const notice = new Notification({ title: 'BBTalk 更新已就绪', body: `v${info.version} 已在后台下载完成，点击即可查看并重启更新。` });
+      notice.on('click', () => showSettingsWindow('about')); notice.show();
     }
   });
   const startup = setTimeout(() => { void checkForUpdate(); }, 15_000);

@@ -7,12 +7,27 @@ import { showSettingsWindow } from './windows/settingsWindow';
 import { isBallUserVisible, setBallUserVisible } from './windows/ballWindow';
 import { store } from './store';
 import { appIconPath } from './icons';
+import { getUpdateState, installUpdate, onUpdateStateChange } from './updater';
 
 let tray: Tray | null = null;
+let offUpdateListener: (() => void) | null = null;
 
 function buildMenu() {
   const ballVisible = isBallUserVisible();
-  return Menu.buildFromTemplate([
+  const updateState = getUpdateState();
+  const items: Electron.MenuItemConstructorOptions[] = [];
+
+  if (updateState.status === 'downloaded') {
+    items.push(
+      {
+        label: updateState.version ? `重启以更新 (v${updateState.version})` : '重启以更新',
+        click: () => { void installUpdate(); },
+      },
+      { type: 'separator' },
+    );
+  }
+
+  items.push(
     { label: '新建碎碎念', click: () => showComposeWindow() },
     {
       label: ballVisible ? '隐藏悬浮球' : '显示悬浮球',
@@ -34,11 +49,19 @@ function buildMenu() {
     { label: '设置', click: () => showSettingsWindow() },
     { type: 'separator' },
     { label: '退出', click: () => { (app as any)._isQuitting = true; app.quit(); } },
-  ]);
+  );
+
+  return Menu.buildFromTemplate(items);
 }
 
 export function refreshTrayMenu() {
   if (!tray) return;
+  const updateState = getUpdateState();
+  tray.setToolTip(
+    updateState.status === 'downloaded'
+      ? `BBTalk · ${updateState.version ? `v${updateState.version} ` : ''}更新已就绪`
+      : 'BBTalk',
+  );
   tray.setContextMenu(buildMenu());
 }
 
@@ -50,8 +73,9 @@ export function createTray() {
   if (process.platform === 'darwin') icon.setTemplateImage(true);
 
   tray = new Tray(icon);
-  tray.setToolTip('BBTalk');
-  tray.setContextMenu(buildMenu());
+  refreshTrayMenu();
+  offUpdateListener?.();
+  offUpdateListener = onUpdateStateChange(() => refreshTrayMenu());
 
   // 左键点击切换 Compose 显隐
   tray.on('click', () => {

@@ -1,7 +1,7 @@
 /**
  * Ball 右键弹出的快捷菜单。
  */
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 interface BallMenuProps {
   visible: boolean;
@@ -13,6 +13,9 @@ interface BallMenuProps {
   overlayHeight: number;
   /** 可选：Ball 所在单个显示器的工作区边界（overlay 坐标系），防止多屏异形布局越界 */
   bounds?: { minX: number; minY: number; maxX: number; maxY: number };
+  /** 后台下载完成的新版本（VS Code 式一键重启更新入口） */
+  updateReady?: boolean;
+  updateVersion?: string;
   onClose: () => void;
 }
 
@@ -21,7 +24,14 @@ const MENU_ITEM_HEIGHT = 34;
 const BALL_SIZE = 56;
 const GAP = 8;
 
-const items = [
+interface MenuItem {
+  id: string;
+  label: string;
+  highlight?: boolean;
+  action: () => void;
+}
+
+const baseItems: MenuItem[] = [
   {
     id: 'compose',
     label: '新建碎碎念',
@@ -56,6 +66,7 @@ const items = [
 function MenuIcon({ id }: { id: string }) {
   return (
     <svg className="ball-menu-icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+      {id === 'update' && <><path d="M7 2v7M4.2 6.5L7 9.3l2.8-2.8" /><path d="M2.5 11.5h9" /></>}
       {id === 'compose' && <path d="M7 2.5v9M2.5 7h9" />}
       {id === 'web' && <><circle cx="7" cy="7" r="5.2" /><path d="M2 7h10M7 1.8c1.4 1.4 2.2 3.2 2.2 5.2s-.8 3.8-2.2 5.2C5.6 10.8 4.8 9 4.8 7s.8-3.8 2.2-5.2z" /></>}
       {id === 'hide' && <><path d="M1.5 7s2-3.5 5.5-3.5S12.5 7 12.5 7s-2 3.5-5.5 3.5S1.5 7 1.5 7z" /><path d="M2 2l10 10" /></>}
@@ -65,8 +76,31 @@ function MenuIcon({ id }: { id: string }) {
   );
 }
 
-export function BallMenu({ visible, ballX, ballY, overlayWidth, overlayHeight, bounds, onClose }: BallMenuProps) {
+export function BallMenu({
+  visible,
+  ballX,
+  ballY,
+  overlayWidth,
+  overlayHeight,
+  bounds,
+  updateReady = false,
+  updateVersion,
+  onClose,
+}: BallMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const items = useMemo<MenuItem[]>(() => {
+    if (!updateReady) return baseItems;
+    return [
+      {
+        id: 'update',
+        label: updateVersion ? `更新 v${updateVersion}` : '重启更新',
+        highlight: true,
+        action: () => { void window.desktop.updates?.install?.(); },
+      },
+      ...baseItems,
+    ];
+  }, [updateReady, updateVersion]);
 
   // 点击菜单外关闭
   useEffect(() => {
@@ -129,7 +163,7 @@ export function BallMenu({ visible, ballX, ballY, overlayWidth, overlayHeight, b
       {items.map((item) => (
         <button
           key={item.id}
-          className="ball-menu-item"
+          className={`ball-menu-item ${item.highlight ? 'highlight' : ''}`}
           onClick={() => handleItemClick(item.action)}
         >
           <MenuIcon id={item.id} />

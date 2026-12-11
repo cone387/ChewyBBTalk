@@ -92,6 +92,8 @@ services:
     container_name: chewybbtalk-frontend
     environment:
       NGINX_CLIENT_MAX_BODY_SIZE: ${NGINX_CLIENT_MAX_BODY_SIZE:-513M}
+    volumes:
+      - ${HOST_DATA_DIR:-${DATA_DIR:-./data}}/downloads:/app/downloads:ro
     ports:
       - "${PORT:-4010}:4010"
     depends_on:

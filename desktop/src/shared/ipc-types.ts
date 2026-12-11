@@ -192,6 +192,7 @@ export interface SettingsApi {
   saveServer(apiUrl: string): Promise<void>;
   show(): Promise<void>;
   hide(): Promise<void>;
+  onNavigate?(cb: (tab: string) => void): () => void;
   getPreferences(): Promise<DesktopPreferences>;
   updatePreferences(patch: Partial<Omit<DesktopPreferences, 'hotkeyStatus'>>): Promise<DesktopPreferences>;
   onPreferencesChanged(cb: (prefs: DesktopPreferences) => void): () => void;

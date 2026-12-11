@@ -555,3 +555,54 @@ html, body, #root {
 .submission-recovery summary { cursor: pointer; padding: 4px 0; }
 .submission-recovery button:focus-visible,
 .submission-recovery summary:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
+
+/* VS Code-style update ready bar */
+.update-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--bg-accent-soft);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+.update-notice-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+.update-notice-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.update-notice-action {
+  border: none;
+  border-radius: 5px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 9px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 140ms ease;
+}
+.update-notice-action:hover { background: var(--accent-hover); }
+.update-notice-dismiss {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.update-notice-dismiss:hover { background: var(--bg-hover); color: var(--text-primary); }

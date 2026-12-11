@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { appIconPath } from '../icons';
 
+export type SettingsTab = 'general' | 'account' | 'logs' | 'about';
+
 let settingsWindow: BrowserWindow | null = null;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -15,14 +17,14 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const SETTINGS_WIDTH = 680;
 const SETTINGS_HEIGHT = 540;
 
-export function showSettingsWindow(): void {
+export function showSettingsWindow(tab?: SettingsTab): void {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
+    if (tab) settingsWindow.webContents.send('settings:navigate', tab);
     settingsWindow.focus();
     return;
   }
 
   const { x, y } = initialWindowPosition('settings', SETTINGS_WIDTH, SETTINGS_HEIGHT);
-
 
   settingsWindow = new BrowserWindow({
     x,
@@ -51,6 +53,9 @@ export function showSettingsWindow(): void {
   trackWindowPosition(settingsWindow, 'settings');
   suspendBallForWindow(settingsWindow);
   settingsWindow.once('ready-to-show', () => {
+    if (tab && settingsWindow && !settingsWindow.isDestroyed()) {
+      settingsWindow.webContents.send('settings:navigate', tab);
+    }
     settingsWindow?.show();
     settingsWindow?.focus();
   });

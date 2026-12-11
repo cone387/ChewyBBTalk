@@ -16,6 +16,9 @@ const state = vi.hoisted(() => ({
   setBallVisible: vi.fn((v: boolean) => { state.ballVisible = v; }),
   storeData: { 'auth.apiUrl': 'https://bbtalk.example.com' } as Record<string, any>,
   storeSet: vi.fn((k: string, v: any) => { state.storeData[k] = v; }),
+  updateState: { status: 'idle' } as { status: string; version?: string },
+  installUpdate: vi.fn(() => Promise.resolve()),
+  updateListeners: new Array<(s: any) => void>(),
 }));
 
 vi.mock('electron', () => ({
@@ -44,6 +47,14 @@ vi.mock('../store', () => ({
   },
 }));
 vi.mock('../icons', () => ({ appIconPath: (name: string) => `/fake/resources/${name}` }));
+vi.mock('../updater', () => ({
+  getUpdateState: () => state.updateState,
+  installUpdate: () => state.installUpdate(),
+  onUpdateStateChange: (cb: (s: any) => void) => {
+    state.updateListeners.push(cb);
+    return () => { state.updateListeners = state.updateListeners.filter(fn => fn !== cb); };
+  },
+}));
 
 const realPlatform = process.platform;
 function withPlatform(platform: string, run: () => void) {
@@ -57,6 +68,8 @@ beforeEach(() => {
   state.composeVisible = false;
   state.ballVisible = true;
   state.storeData = { 'auth.apiUrl': 'https://bbtalk.example.com' };
+  state.updateState = { status: 'idle' };
+  state.updateListeners = [];
   state.resize.mockImplementation(() => state.resized);
 });
 
@@ -105,4 +118,17 @@ it('uses the mac template icon on darwin and a small icon elsewhere', async () =
   expect(state.createFromPath).toHaveBeenCalledWith('/fake/resources/tray.png');
   expect(state.resize).toHaveBeenCalledWith({ width: 16, height: 16 });
   expect(state.resized.setTemplateImage).toHaveBeenCalledTimes(1);
+});
+
+it('shows a top restart-to-update item in the tray menu when an update is downloaded', async () => {
+  const { createTray } = await import('../tray');
+  createTray();
+  state.updateState = { status: 'downloaded', version: '0.3.0' };
+  state.updateListeners.forEach(cb => cb(state.updateState));
+
+  expect(state.tray.setToolTip).toHaveBeenLastCalledWith('BBTalk · v0.3.0 更新已就绪');
+  const latestTemplate = state.buildFromTemplate.mock.calls.at(-1)![0] as Array<{ label?: string; click?: () => void }>;
+  expect(latestTemplate[0].label).toBe('重启以更新 (v0.3.0)');
+  latestTemplate[0].click!();
+  expect(state.installUpdate).toHaveBeenCalledTimes(1);
 });

@@ -46,16 +46,51 @@ jobs:
             desktop/dist/*.exe
             desktop/dist/*.blockmap
             desktop/dist/latest.yml
-      - name: Publish binaries before update manifest
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify version against live Web update feed
         run: |
           node scripts/check-published-version.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Published version verification failed' }
+      - name: Publish to Web domain (/downloads/desktop)
+        if: ${{ secrets.DESKTOP_DEPLOY_HOST != '' && secrets.DESKTOP_DEPLOY_KEY != '' }}
+        env:
+          DEPLOY_HOST: ${{ secrets.DESKTOP_DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DESKTOP_DEPLOY_PORT || '22' }}
+          DEPLOY_USER: ${{ secrets.DESKTOP_DEPLOY_USER || 'root' }}
+          DEPLOY_KEY: ${{ secrets.DESKTOP_DEPLOY_KEY }}
+          DEPLOY_PATH: ${{ secrets.DESKTOP_DEPLOY_PATH || '/opt/bbtalk/data/downloads/desktop' }}
+        run: |
+          $keyPath = Join-Path $env:RUNNER_TEMP 'desktop_deploy_key'
+          [System.IO.File]::WriteAllText($keyPath, $env:DEPLOY_KEY + "`n", [System.Text.UTF8Encoding]::new($false))
+          icacls $keyPath /inheritance:r /grant:r "$($env:USERNAME):R" | Out-Null
+
+          $sshOpts = @('-i', $keyPath, '-P', $env:DEPLOY_PORT, '-o', 'StrictHostKeyChecking=accept-new')
+          $sshExecOpts = @('-i', $keyPath, '-p', $env:DEPLOY_PORT, '-o', 'StrictHostKeyChecking=accept-new')
+          $target = "$($env:DEPLOY_USER)@$($env:DEPLOY_HOST)"
+
+          ssh @sshExecOpts $target "mkdir -p '$($env:DEPLOY_PATH)'"
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot create remote download directory' }
+
+          # Upload versioned binaries and blockmap before updating latest.yml
+          $assets = @(Get-ChildItem dist/*.exe, dist/*.blockmap | ForEach-Object FullName)
+          scp @sshOpts @assets "${target}:$($env:DEPLOY_PATH)/"
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot upload installers to Web server' }
+
+          $installer = "BBTalk-Setup-$($env:DESKTOP_VERSION).exe"
+          ssh @sshExecOpts $target "cp -f '$($env:DEPLOY_PATH)/$installer' '$($env:DEPLOY_PATH)/BBTalk-Setup-latest.exe'"
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot update BBTalk-Setup-latest.exe alias' }
+
+          scp @sshOpts dist/latest.yml "${target}:$($env:DEPLOY_PATH)/latest.yml"
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot upload latest.yml to Web server' }
+
+          Remove-Item -Force $keyPath -ErrorAction SilentlyContinue
+      - name: Mirror binaries to GitHub Release (backup)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
           $repo = $env:GITHUB_REPOSITORY
           gh release view desktop-stable --repo $repo *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create desktop-stable --repo $repo --target $env:GITHUB_SHA --title 'BBTalk Desktop' --notes 'Windows desktop stable update channel. Download the latest versioned installer below.' --prerelease
+            gh release create desktop-stable --repo $repo --target $env:GITHUB_SHA --title 'BBTalk Desktop' --notes 'Windows desktop stable release mirror. Primary auto-update feed is hosted on https://bbtalk.cone387.top/downloads/desktop.' --prerelease
             if ($LASTEXITCODE -ne 0) { throw 'Cannot create desktop release' }
           }
           gh release edit desktop-stable --repo $repo --title 'BBTalk Desktop'

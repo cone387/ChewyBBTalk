@@ -7,6 +7,7 @@ const desktop = vi.hoisted(() => ({
   shell: { openExternal: vi.fn() },
   ball: { setVisible: vi.fn() },
   settings: { show: vi.fn() },
+  updates: { install: vi.fn(() => Promise.resolve()) },
   quit: vi.fn(),
 }));
 
@@ -124,4 +125,13 @@ it('does not bind outside-click handling while the menu is closed', async () => 
   dom.window.runAnimationFrames();
   await act(() => dom.fireWindow('pointerdown', { target: dom.document.body }));
   expect(onClose).not.toHaveBeenCalled();
+});
+
+it('shows a highlighted update action at the top when an update is ready', async () => {
+  await mount({ updateReady: true, updateVersion: '0.3.0' });
+  const buttons = dom.document.querySelectorAll('.ball-menu-item');
+  expect(buttons[0].textContent).toContain('更新 v0.3.0');
+  await act(() => dom.dispatch(buttons[0], { type: 'click' }));
+  expect(desktop.updates.install).toHaveBeenCalledTimes(1);
+  expect(onClose).toHaveBeenCalledTimes(1);
 });

@@ -115,6 +115,11 @@ const api: DesktopApi = {
     show: () => ipcRenderer.invoke('settings:show'),
     hide: () => ipcRenderer.invoke('settings:hide'),
     getPreferences: () => ipcRenderer.invoke('settings:get-preferences'),
+    onNavigate: cb => {
+      const listener = (_: unknown, tab: string) => cb(tab);
+      ipcRenderer.on('settings:navigate', listener);
+      return () => { ipcRenderer.off('settings:navigate', listener); };
+    },
     updatePreferences: patch => ipcRenderer.invoke('settings:update-preferences', patch),
     onPreferencesChanged: cb => {
       const listener = (_: unknown, prefs: Parameters<typeof cb>[0]) => cb(prefs);

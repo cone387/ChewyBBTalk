@@ -122,6 +122,17 @@ html, body, #root {
 .ball-menu-item:hover .ball-menu-icon {
   color: #3b82f6;
 }
+.ball-menu-item.highlight {
+  color: #2563eb;
+  font-weight: 600;
+  background: #eff6ff;
+}
+.ball-menu-item.highlight:hover {
+  background: #dbeafe;
+}
+.ball-menu-item.highlight .ball-menu-icon {
+  color: #2563eb;
+}
 
 @media (prefers-color-scheme: dark) {
   .ball-menu {
@@ -136,4 +147,14 @@ html, body, #root {
   .ball-menu-item:active { background: #363c4a; }
   .ball-menu-icon { color: #9ca3af; }
   .ball-menu-item:hover .ball-menu-icon { color: #60a5fa; }
+  .ball-menu-item.highlight {
+    color: #93c5fd;
+    background: rgba(59, 130, 246, 0.16);
+  }
+  .ball-menu-item.highlight:hover {
+    background: rgba(59, 130, 246, 0.26);
+  }
+  .ball-menu-item.highlight .ball-menu-icon {
+    color: #60a5fa;
+  }
 }

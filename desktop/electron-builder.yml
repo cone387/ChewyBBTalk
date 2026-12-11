@@ -22,7 +22,7 @@ extraResources:
 
 publish:
   provider: generic
-  url: https://github.com/cone387/ChewyBBTalk/releases/download/desktop-stable
+  url: https://bbtalk.cone387.top/downloads/desktop
 
 mac:
   category: public.app-category.utilities

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { parseTags, parseAndClean } from './tagParser';
 import { nextVisibility, visibilityLabel, Visibility } from './visibilityCycle';
 import { AttachmentPreview } from './AttachmentPreview';
-import type { UploadItem, AuthState, DesktopPreferences } from '../../shared/ipc-types';
+import type { UploadItem, AuthState, DesktopPreferences, UpdateState } from '../../shared/ipc-types';
 import type { SubmissionSnapshot } from '../../shared/ipc-types';
 import logoUrl from '../../../resources/icon.png';
 
@@ -59,6 +59,8 @@ export function ComposeWindow() {
   const [suggestIndex, setSuggestIndex] = useState(0);
   const [isDragOver, setIsDragOver] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [updateState, setUpdateState] = useState<UpdateState | null>(null);
+  const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const lastWindowHeight = useRef(0);
@@ -98,6 +100,18 @@ export function ComposeWindow() {
     });
     return () => { active = false; unsub?.(); };
   }, [applyPreferences]);
+
+  // Subscribe to update readiness for VS Code-style quick restart bar
+  useEffect(() => {
+    let active = true;
+    void window.desktop.updates?.getState?.().then(u => {
+      if (active && u) setUpdateState(u);
+    }).catch(() => {});
+    const unsub = window.desktop.updates?.onChanged?.(u => {
+      if (active && u) setUpdateState(u);
+    });
+    return () => { active = false; unsub?.(); };
+  }, []);
 
   // Refresh session and pending receipt when the window returns to the foreground.
   useEffect(() => {
@@ -500,6 +514,29 @@ export function ComposeWindow() {
 
       {authState?.status === 'offline' && <div className="session-notice" role="status">当前离线，草稿已保留 <button onClick={() => { void window.desktop.auth.restore(); }}>重新连接</button></div>}
       {(authState?.status === 'expired' || authState?.status === 'signed-out') && <div className="session-notice" role="status">{authState.status === 'expired' ? '登录已过期' : '登录后继续记录'} <button onClick={() => window.desktop.login.show()}>登录</button></div>}
+      {updateState?.status === 'downloaded' && dismissedUpdateVersion !== (updateState.version || 'ready') && (
+        <div className="update-notice" role="status">
+          <span className="update-notice-dot" aria-hidden="true" />
+          <span className="update-notice-text">
+            {updateState.version ? `新版本 v${updateState.version} 已下载就绪` : '新版本已下载就绪'}
+          </span>
+          <button
+            type="button"
+            className="update-notice-action"
+            onClick={() => { void window.desktop.updates?.install?.(); }}
+          >
+            重启更新
+          </button>
+          <button
+            type="button"
+            className="update-notice-dismiss"
+            aria-label="稍后更新"
+            onClick={() => setDismissedUpdateVersion(updateState.version || 'ready')}
+          >
+            ×
+          </button>
+        </div>
+      )}
       <main className="compose-body">
         <textarea
           autoFocus

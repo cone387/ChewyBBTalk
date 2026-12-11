@@ -2,19 +2,27 @@
 
 ## 使用方式
 
-从 0.2.1 起，Windows 安装版自动检查并下载更新。检查在启动 15 秒后及每 6 小时进行；“设置 → 关于”可立即检查，显示版本、下载进度、失败提示和安装按钮。下载就绪会发送系统通知。
+从 0.2.1 起，Windows 安装版自动检查并后台静默下载更新。检查在启动 15 秒后及每 6 小时进行；“设置 → 关于”可立即检查，显示版本、下载进度、失败提示和安装按钮。下载就绪后，系统通知（点击直达“设置 → 关于”）、系统托盘菜单顶部、悬浮球角标与右键菜单顶部、快捷编辑框顶部提示条均会展示一键“重启更新”入口（VS Code 式后台下载 + 点击即更新体验）。
 
-安装仅由用户点击触发；先完成编辑器关闭保存握手，再调用 `quitAndInstall(false, true)`。保存失败或超过 16 秒则不启动安装器，可以重试。普通退出不自动安装。下载使用 electron-updater 的 SHA-512 校验及缓存；不允许降级，不使用用户 API 地址作为更新源。
+安装仅由用户点击触发；先完成编辑器关闭保存握手，再调用 `quitAndInstall(true, true)`（静默覆盖原安装目录并自动拉起新版，不弹出完整安装向导）。保存失败或超过 16 秒则不启动安装器，可以重试。普通退出不自动安装。下载使用 electron-updater 的 SHA-512 校验及缓存；不允许降级，不使用用户 API 地址作为更新源。
 
-0.2.0 和旧版没有更新客户端，必须先手动安装一次 0.2.1。开发模式不检查正式更新；当前 macOS 未配置签名自动更新链路，界面明确提供手动下载。
+0.2.0 和旧版没有更新客户端，必须先手动安装一次新版。开发模式不检查正式更新；当前 macOS 未配置签名自动更新链路，界面明确提供手动下载。
 
 ## 发布
 
-桌面与后端使用独立版本通道。客户端固定读取：
+桌面与后端使用独立版本通道。客户端固定从官方 Web 域名静态目录读取（避免国内访问 GitHub 慢）：
 
-`https://github.com/cone387/ChewyBBTalk/releases/download/desktop-stable/latest.yml`
+`https://bbtalk.cone387.top/downloads/desktop/latest.yml`
 
-`.github/workflows/desktop-release.yml` 支持推送 `desktop-v版本号` 标签，或从 Actions 手动运行 Desktop Release。
+Nginx（单容器 `nginx.conf` 与 Compose `frontend/nginx.conf`）已配置将 `<DATA_DIR>/downloads/desktop/` 暴露为 `/downloads/desktop/`，并对 `*.yml` 强制禁用缓存、对 `.exe` 与 `.blockmap` 启用缓存与断点续传（差分更新必需）。
+
+`.github/workflows/desktop-release.yml` 支持推送 `desktop-v版本号` 标签，或从 Actions 手动运行 Desktop Release。配置以下 GitHub Actions Secrets 后会自动同步到 Web 服务器（同时保留 GitHub Release `desktop-stable` 作为备用镜像）：
+
+- `DESKTOP_DEPLOY_HOST`：Web 服务器主机名或 IP
+- `DESKTOP_DEPLOY_USER`：SSH 用户名（默认 `root`）
+- `DESKTOP_DEPLOY_PORT`：SSH 端口（默认 `22`）
+- `DESKTOP_DEPLOY_KEY`：SSH 私钥
+- `DESKTOP_DEPLOY_PATH`：服务器上对应 `<DATA_DIR>/downloads/desktop` 的绝对路径（默认 `/opt/bbtalk/data/downloads/desktop`）
 
 1. 在 desktop 使用 `npm version patch --no-git-tag-version`，提交 package.json、package-lock.json 及代码。
 2. 推送相符标签，例如 `desktop-v0.2.1`。此标签不会触发后端 `v*` 发布。

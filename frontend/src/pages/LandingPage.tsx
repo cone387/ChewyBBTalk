@@ -372,7 +372,7 @@ export default function LandingPage() {
       </a>
     </div>
     <div className="mt-8 space-y-3 text-sm leading-relaxed" style={{"color": "rgba(28,28,30,0.6)"}}>
-      <p><a href="https://github.com/cone387/ChewyBBTalk/releases/tag/desktop-stable" target="_blank" rel="noopener noreferrer" className="underline" style={{"color": "#0A84FF"}}>查看 Windows 安装包</a> · 当前发布页为预发布下载，macOS 用户可先使用 Web。</p>
+      <p><a href="/downloads/desktop/BBTalk-Setup-latest.exe" download className="underline" style={{"color": "#0A84FF"}}>下载 Windows 安装包</a> · 支持后台静默自动更新（备用镜像：<a href="https://github.com/cone387/ChewyBBTalk/releases/tag/desktop-stable" target="_blank" rel="noopener noreferrer" className="underline" style={{"color": "#0A84FF"}}>GitHub Releases</a>），macOS 用户可先使用 Web。</p>
       <p>iOS：TestFlight 内测 · <a href="/support/" className="underline" style={{"color": "#0A84FF"}}>咨询 iOS 内测</a></p>
       <p>Android：目前提供源码构建方式 · <a href="https://github.com/cone387/ChewyBBTalk/blob/master/mobile/README.md" target="_blank" rel="noopener noreferrer" className="underline" style={{"color": "#0A84FF"}}>Android 构建说明</a></p>
       <p>原生端支持日历回顾、日期筛选和离线保存待提交记录，联网后可重试同步。</p>

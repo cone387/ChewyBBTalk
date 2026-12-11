@@ -94,6 +94,7 @@ export function Ball() {
   const [initialPos, setInitialPos] = useState<{ x: number; y: number } | null>(null);
   const [menuVisible, setMenuVisible] = useState(false);
   const [badge, setBadge] = useState<'update' | 'offline' | 'signed-out' | null>(null);
+  const [updateReadyVersion, setUpdateReadyVersion] = useState<string | null>(null);
   const menuVisibleRef = useRef(false);
 
   // Subscribe to auth & update status for subtle badge indicator
@@ -101,17 +102,19 @@ export function Ball() {
     let active = true;
     let authStatus: string = 'authenticated';
     let updateStatus: string = 'idle';
+    let updateVersion: string | undefined;
     const sync = () => {
       if (!active) return;
+      setUpdateReadyVersion(updateStatus === 'downloaded' ? (updateVersion || '') : null);
       if (updateStatus === 'downloaded') setBadge('update');
       else if (authStatus === 'offline') setBadge('offline');
       else if (authStatus === 'expired' || authStatus === 'signed-out') setBadge('signed-out');
       else setBadge(null);
     };
     void window.desktop.auth?.getState?.().then(s => { authStatus = s.status; sync(); }).catch(() => {});
-    void window.desktop.updates?.getState?.().then(u => { updateStatus = u.status; sync(); }).catch(() => {});
+    void window.desktop.updates?.getState?.().then(u => { updateStatus = u.status; updateVersion = u.version; sync(); }).catch(() => {});
     const offAuth = window.desktop.auth?.onStateChanged?.(s => { authStatus = s.status; sync(); });
-    const offUpdate = window.desktop.updates?.onChanged?.(u => { updateStatus = u.status; sync(); });
+    const offUpdate = window.desktop.updates?.onChanged?.(u => { updateStatus = u.status; updateVersion = u.version; sync(); });
     return () => { active = false; offAuth?.(); offUpdate?.(); };
   }, []);
 
@@ -468,6 +471,8 @@ export function Ball() {
               return { minX, minY, maxX: minX + d.width, maxY: minY + d.height };
             })()}
             onClose={() => setMenuVisible(false)}
+            updateReady={updateReadyVersion !== null}
+            updateVersion={updateReadyVersion || undefined}
           />
         </>
       )}
