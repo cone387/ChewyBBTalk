@@ -51,14 +51,17 @@ jobs:
           node scripts/check-published-version.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Published version verification failed' }
       - name: Publish to Web domain (/downloads/desktop)
-        if: ${{ secrets.DESKTOP_DEPLOY_HOST != '' && secrets.DESKTOP_DEPLOY_KEY != '' }}
         env:
           DEPLOY_HOST: ${{ secrets.DESKTOP_DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DESKTOP_DEPLOY_PORT || '22' }}
           DEPLOY_USER: ${{ secrets.DESKTOP_DEPLOY_USER || 'root' }}
           DEPLOY_KEY: ${{ secrets.DESKTOP_DEPLOY_KEY }}
-          DEPLOY_PATH: ${{ secrets.DESKTOP_DEPLOY_PATH || '/opt/bbtalk/data/downloads/desktop' }}
+          DEPLOY_PATH: ${{ secrets.DESKTOP_DEPLOY_PATH || '/var/www/bbtalk-downloads/desktop' }}
         run: |
+          if (-not $env:DEPLOY_HOST -or -not $env:DEPLOY_KEY) {
+            Write-Host 'Skipping Web server publish: DESKTOP_DEPLOY_HOST or DESKTOP_DEPLOY_KEY not set.'
+            exit 0
+          }
           $keyPath = Join-Path $env:RUNNER_TEMP 'desktop_deploy_key'
           [System.IO.File]::WriteAllText($keyPath, $env:DEPLOY_KEY + "`n", [System.Text.UTF8Encoding]::new($false))
           icacls $keyPath /inheritance:r /grant:r "$($env:USERNAME):R" | Out-Null
