@@ -234,3 +234,32 @@ it('reports failed update operations', async () => {
   await act(() => dom.dispatch(q('.settings-update-btn')[0], { type: 'click' }));
   expect(text('[role=status].settings-help')).toContain('更新操作失败');
 });
+
+it('updates the header title when switching tabs', async () => {
+  await mount();
+  expect(text('.settings-title')).toBe('通用设置');
+  await navTo('账号');
+  expect(text('.settings-title')).toBe('账号与连接');
+  await navTo('日志');
+  expect(text('.settings-title')).toBe('运行日志');
+  await navTo('关于');
+  expect(text('.settings-title')).toBe('关于 BBTalk');
+});
+
+it('filters logs by level in the logs tab', async () => {
+  dom.window.localStorage.setItem('__bbtalk_logs', JSON.stringify([
+    { timestamp: new Date('2026-01-02T03:04:05').getTime(), level: 'error', message: 'boom' },
+    { timestamp: new Date('2026-01-02T03:04:06').getTime(), level: 'info', message: 'ready' },
+    { timestamp: new Date('2026-01-02T03:04:07').getTime(), level: 'warn', message: 'slow' },
+  ]));
+  await mount();
+  await navTo('日志');
+  expect(q('.settings-log-item')).toHaveLength(3);
+  const errorPill = q('.settings-filter-pill').find(el => el.textContent?.includes('错误'))!;
+  await act(() => dom.dispatch(errorPill, { type: 'click' }));
+  expect(q('.settings-log-item')).toHaveLength(1);
+  expect(q('.settings-log-item')[0].textContent).toContain('boom');
+  const allPill = q('.settings-filter-pill').find(el => el.textContent?.includes('全部'))!;
+  await act(() => dom.dispatch(allPill, { type: 'click' }));
+  expect(q('.settings-log-item')).toHaveLength(3);
+});

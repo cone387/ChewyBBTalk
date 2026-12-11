@@ -12,8 +12,8 @@ let settingsWindow: BrowserWindow | null = null;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const SETTINGS_WIDTH = 600;
-const SETTINGS_HEIGHT = 520;
+const SETTINGS_WIDTH = 680;
+const SETTINGS_HEIGHT = 540;
 
 export function showSettingsWindow(): void {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
@@ -29,8 +29,8 @@ export function showSettingsWindow(): void {
     y,
     width: SETTINGS_WIDTH,
     height: SETTINGS_HEIGHT,
-    minWidth: 480,
-    minHeight: 400,
+    minWidth: 540,
+    minHeight: 420,
     frame: false,
     transparent: true,
     resizable: true,
