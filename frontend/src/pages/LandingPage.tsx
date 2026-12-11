@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { BrandMark } from '../components/AppBrand'
 import iosHome from '../assets/product/ios-home.png'
 import webWorkspace from '../assets/product/workspace.png'
 import desktopCompose from '../assets/product/desktop-compose.png'
@@ -20,7 +21,7 @@ export default function LandingPage() {
 <header className="glass sticky top-0 z-50 border-b border-black/5">
   <nav aria-label="产品导航" className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
     <Link to="/about" aria-label="BBTalk 产品介绍" className="flex items-center gap-2.5">
-      <span className="w-9 h-9 rounded-2xl shadow-glow flex items-center justify-center text-white font-bold text-lg" style={{"background": "linear-gradient(135deg,#0A84FF,#5E5CE6)"}}>B</span>
+      <BrandMark className="w-9 h-9 shrink-0 drop-shadow-sm" gradientId="landing-nav-coral" />
       <span className="text-lg font-semibold tracking-tight">BBTalk</span>
     </Link>
     <div className="hidden md:flex items-center gap-8 text-sm" style={{"color": "rgba(28,28,30,0.75)"}}>
@@ -482,7 +483,7 @@ export default function LandingPage() {
 <footer className="py-12 border-t border-black/5">
   <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-4">
     <div className="flex items-center gap-2">
-      <span className="w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-bold" style={{"background": "linear-gradient(135deg,#0A84FF,#5E5CE6)"}}>B</span>
+      <BrandMark className="w-7 h-7 shrink-0" gradientId="landing-footer-coral" />
       <span className="text-sm font-medium">BBTalk</span>
       <span className="text-xs" style={{"color": "rgba(28,28,30,0.4)"}}>· © 2024-2026 cone387</span>
     </div>
