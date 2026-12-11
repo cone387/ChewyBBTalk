@@ -2,7 +2,7 @@
 import logoUrl from '../../../resources/icon.png';
 
 export function LoginWindow() {
-  const [apiUrl, setApiUrl] = useState('https://bbtalk.cone387.top');
+  const [apiUrl, setApiUrl] = useState('https://bbtalk.space');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [passwordMode, setPasswordMode] = useState(false);

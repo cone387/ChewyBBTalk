@@ -9,7 +9,7 @@ export function setupCsp() {
         "script-src 'self' 'unsafe-inline' 'unsafe-eval' http://localhost:*",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob: https: http://localhost:*",
-        "connect-src 'self' https://bbtalk.cone387.top http://localhost:* ws://localhost:*",
+        "connect-src 'self' https://bbtalk.space https://bbtalk.cone387.top http://localhost:* ws://localhost:*",
         "font-src 'self' data:",
       ].join('; ')
     : [
@@ -17,7 +17,7 @@ export function setupCsp() {
         "script-src 'self'",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob: https:",
-        "connect-src 'self' https://bbtalk.cone387.top",
+        "connect-src 'self' https://bbtalk.space https://bbtalk.cone387.top",
         "font-src 'self' data:",
       ].join('; ');
 

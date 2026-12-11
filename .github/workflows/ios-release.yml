@@ -43,7 +43,7 @@ jobs:
           const fs = require('fs');
           const app = JSON.parse(fs.readFileSync('app.json'));
           app.expo.ios.buildNumber = process.env.IOS_BUILD_NUMBER;
-          if (app.expo.ios.bundleIdentifier !== 'com.chewy.bbtalk' || app.expo.extra.apiBaseUrl !== 'https://bbtalk.cone387.top') throw Error('Unexpected production configuration');
+          if (app.expo.ios.bundleIdentifier !== 'com.chewy.bbtalk' || app.expo.extra.apiBaseUrl !== 'https://bbtalk.space') throw Error('Unexpected production configuration');
           fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
           fs.writeFileSync('test-results/ios-release/source.json', JSON.stringify({ commit: process.env.GITHUB_SHA, version: app.expo.version, build: process.env.IOS_BUILD_NUMBER, api: app.expo.extra.apiBaseUrl }, null, 2));
           NODE

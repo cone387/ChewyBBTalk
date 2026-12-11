@@ -61,7 +61,7 @@ export function GeneralTab({
               value={apiUrl}
               onChange={(e) => onApiUrlChange(e.target.value)}
               onKeyDown={handleServerKeyDown}
-              placeholder="https://bbtalk.cone387.top"
+              placeholder="https://bbtalk.space"
               spellCheck={false}
             />
             <button

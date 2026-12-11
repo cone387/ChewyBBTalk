@@ -67,7 +67,7 @@ it('returns no file selections on cancellation and all selections on confirmatio
 });
 it('uses private visibility and the default server before preferences are configured', () => {
   expect(call('compose:get-visibility')).toBe('private');
-  expect(call('compose:get-api-url')).toBe('https://bbtalk.cone387.top');
+  expect(call('compose:get-api-url')).toBe('https://bbtalk.space');
   call('compose:set-visibility', 'public'); expect(call('compose:get-visibility')).toBe('public');
 });
 it('opens and closes the compose, login and settings windows on demand', async () => {

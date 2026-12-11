@@ -17,7 +17,7 @@ const LAN_IP = '192.168.175.72';
 
 // 从 app.json extra 或 EAS Build env 读取生产地址
 const PRODUCTION_API_URL =
-  Constants.expoConfig?.extra?.apiBaseUrl || 'https://bbtalk.cone387.top';
+  Constants.expoConfig?.extra?.apiBaseUrl || 'https://bbtalk.space';
 
 const DEFAULT_API_URL = Platform.select({
   android: __DEV__ ? `http://10.0.2.2:8020` : PRODUCTION_API_URL,

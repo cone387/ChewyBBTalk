@@ -46,7 +46,7 @@ export interface SettingsSchema {
 }
 
 const DEFAULTS: SettingsSchema = {
-  auth: { apiUrl: 'https://bbtalk.cone387.top', username: '' },
+  auth: { apiUrl: 'https://bbtalk.space', username: '' },
   ball: {
     position: null,
     snapPreferred: {},
@@ -58,7 +58,7 @@ const DEFAULTS: SettingsSchema = {
   general: {
     autoStart: false,
     notifyOnPublish: true,
-    webUrl: 'https://bbtalk.cone387.top',
+    webUrl: 'https://bbtalk.space',
   },
   hotkey: {
     toggleBall: 'CommandOrControl+Shift+B',

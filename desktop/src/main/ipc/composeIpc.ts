@@ -19,7 +19,7 @@ import { DEFAULT_HOTKEYS, getHotkeyStatus, reregisterHotkeys } from '../hotkey';
 import { addAppLog, clearAppLogs, getAppLogs } from '../logger';
 
 function readPreferences(): DesktopPreferences {
-  const general = store.get('general') || { autoStart: false, notifyOnPublish: true, webUrl: 'https://bbtalk.cone387.top' };
+  const general = store.get('general') || { autoStart: false, notifyOnPublish: true, webUrl: 'https://bbtalk.space' };
   const hotkey = store.get('hotkey') || DEFAULT_HOTKEYS;
   const ball = store.get('ball');
   return {
@@ -180,7 +180,7 @@ export function registerComposeIpc() {
   });
 
   ipcMain.handle('compose:get-api-url', () => {
-    return store.get('auth.apiUrl') ?? 'https://bbtalk.cone387.top';
+    return store.get('auth.apiUrl') ?? 'https://bbtalk.space';
   });
 
   ipcMain.handle('compose:resize', (_, width: number, height: number) => {

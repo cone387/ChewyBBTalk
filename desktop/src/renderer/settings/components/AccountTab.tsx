@@ -30,7 +30,7 @@ export function AccountTab({
     ? authState.username.slice(0, 1).toUpperCase()
     : '';
 
-  const targetUrl = apiUrl || 'https://bbtalk.cone387.top';
+  const targetUrl = apiUrl || 'https://bbtalk.space';
 
   return (
     <div className="settings-pane">

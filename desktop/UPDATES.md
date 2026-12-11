@@ -12,7 +12,7 @@
 
 桌面与后端使用独立版本通道。客户端固定从官方 Web 域名静态目录读取（避免国内访问 GitHub 慢）：
 
-`https://bbtalk.cone387.top/downloads/desktop/latest.yml`
+`https://bbtalk.space/downloads/desktop/latest.yml`
 
 Nginx（单容器 `nginx.conf` 与 Compose `frontend/nginx.conf`）已配置将 `<DATA_DIR>/downloads/desktop/` 暴露为 `/downloads/desktop/`，并对 `*.yml` 强制禁用缓存、对 `.exe` 与 `.blockmap` 启用缓存与断点续传（差分更新必需）。
 

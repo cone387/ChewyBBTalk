@@ -22,7 +22,7 @@ extraResources:
 
 publish:
   provider: generic
-  url: https://bbtalk.cone387.top/downloads/desktop
+  url: https://bbtalk.space/downloads/desktop
 
 mac:
   category: public.app-category.utilities

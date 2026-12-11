@@ -47,13 +47,13 @@ describe('default API url resolution', () => {
 
   it('falls back to the production host when no expo config exists', () => {
     const { config } = setupConfig({ platform: 'unknown-os' });
-    expect(config.getApiBaseUrl()).toBe('https://bbtalk.cone387.top');
+    expect(config.getApiBaseUrl()).toBe('https://bbtalk.space');
   });
 
   it('uses the production url in release builds', () => {
     (global as any).__DEV__ = false;
     const { config } = setupConfig({ platform: 'android' });
-    expect(config.getApiBaseUrl()).toBe('https://bbtalk.cone387.top');
+    expect(config.getApiBaseUrl()).toBe('https://bbtalk.space');
   });
 
   it('prefers the expo config extra on unknown platforms', () => {

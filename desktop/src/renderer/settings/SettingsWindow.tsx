@@ -329,7 +329,7 @@ export function SettingsWindow() {
                           className="settings-input"
                           value={apiUrl}
                           onChange={(e) => { setApiUrl(e.target.value); if (saved) setSaved(false); if (saveError) setSaveError(''); }}
-                          placeholder="https://bbtalk.cone387.top"
+                          placeholder="https://bbtalk.space"
                         />
                         <button className={`settings-save-btn ${saved ? 'saved' : ''}`} onClick={handleSave}>
                           {saved ? '已保存 ✓' : '保存设置'}
@@ -433,7 +433,7 @@ export function SettingsWindow() {
                     <div className={`settings-avatar ${loggedIn ? 'active' : ''}`}>{avatarInitial}</div>
                     <div className="settings-profile-info">
                       <div className="settings-profile-name">{authState?.username || '未登录账号'}</div>
-                      <div className="settings-profile-server" title={apiUrl}>{apiUrl || 'https://bbtalk.cone387.top'}</div>
+                      <div className="settings-profile-server" title={apiUrl}>{apiUrl || 'https://bbtalk.space'}</div>
                       <div className="settings-status-row">
                         <span className={`settings-dot ${loggedIn ? 'active' : ''} tone-${statusTone}`} />
                         <span>{statusText}</span>
@@ -459,7 +459,7 @@ export function SettingsWindow() {
                       <button
                         type="button"
                         className="settings-secondary-btn"
-                        onClick={() => { void window.desktop.shell?.openExternal?.(apiUrl || 'https://bbtalk.cone387.top'); }}
+                        onClick={() => { void window.desktop.shell?.openExternal?.(apiUrl || 'https://bbtalk.space'); }}
                       >
                         打开 Web 端
                       </button>
@@ -575,7 +575,7 @@ export function SettingsWindow() {
                         </button>
                         <button
                           className="settings-clear-btn"
-                          onClick={() => { void window.desktop.shell.openExternal('https://bbtalk.cone387.top/about'); }}
+                          onClick={() => { void window.desktop.shell.openExternal('https://bbtalk.space/about'); }}
                         >
                           打开桌面下载页
                         </button>

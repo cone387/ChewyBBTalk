@@ -93,7 +93,7 @@ jobs:
           $repo = $env:GITHUB_REPOSITORY
           gh release view desktop-stable --repo $repo *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create desktop-stable --repo $repo --target $env:GITHUB_SHA --title 'BBTalk Desktop' --notes 'Windows desktop stable release mirror. Primary auto-update feed is hosted on https://bbtalk.cone387.top/downloads/desktop.' --prerelease
+            gh release create desktop-stable --repo $repo --target $env:GITHUB_SHA --title 'BBTalk Desktop' --notes 'Windows desktop stable release mirror. Primary auto-update feed is hosted on https://bbtalk.space/downloads/desktop.' --prerelease
             if ($LASTEXITCODE -ne 0) { throw 'Cannot create desktop release' }
           }
           gh release edit desktop-stable --repo $repo --title 'BBTalk Desktop'

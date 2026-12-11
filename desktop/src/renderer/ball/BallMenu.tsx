@@ -42,7 +42,7 @@ const baseItems: MenuItem[] = [
     label: '打开 Web 端',
     action: () => {
       void Promise.resolve(window.desktop.compose?.getApiUrl?.()).then((url) => {
-        void window.desktop.shell?.openExternal?.(url || 'https://bbtalk.cone387.top');
+        void window.desktop.shell?.openExternal?.(url || 'https://bbtalk.space');
       });
     },
   },

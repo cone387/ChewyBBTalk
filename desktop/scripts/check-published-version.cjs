@@ -1,7 +1,7 @@
 const yaml = require('js-yaml');
 const semver = require('semver');
 const version = require('../package.json').version;
-const baseUrl = (process.env.DESKTOP_UPDATE_URL || 'https://bbtalk.cone387.top/downloads/desktop').replace(/\/+$/, '');
+const baseUrl = (process.env.DESKTOP_UPDATE_URL || 'https://bbtalk.space/downloads/desktop').replace(/\/+$/, '');
 (async () => {
   const response = await fetch(`${baseUrl}/latest.yml`, { signal: AbortSignal.timeout(30_000) });
   if (response.status === 404) return; // First desktop release.

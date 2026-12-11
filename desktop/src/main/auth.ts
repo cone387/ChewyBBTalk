@@ -22,7 +22,7 @@ export function normalizeServer(value: string): string {
   }
   return url.origin;
 }
-export function getApiUrl(): string { return store.get('auth.apiUrl') || 'https://bbtalk.cone387.top'; }
+export function getApiUrl(): string { return store.get('auth.apiUrl') || 'https://bbtalk.space'; }
 export function getAuthState(): AuthState {
   return { status, username: store.get('auth.username') || '', apiUrl: getApiUrl(), persistent: persistentCredentialsAvailable() };
 }

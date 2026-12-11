@@ -41,7 +41,7 @@ function buildMenu() {
     {
       label: '打开 Web 端',
       click: () => {
-        const url = store.get('auth.apiUrl') || store.get('general.webUrl') || 'https://bbtalk.cone387.top';
+        const url = store.get('auth.apiUrl') || store.get('general.webUrl') || 'https://bbtalk.space';
         void shell.openExternal(url);
       },
     },
