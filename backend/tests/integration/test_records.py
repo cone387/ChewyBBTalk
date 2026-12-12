@@ -103,6 +103,7 @@ def test_large_feed_has_bounded_queries(app,client):
 
 
 def test_public_records_legacy_references_and_json_null(app,client):
+    app.state.settings.public_feed_enabled = True
     from services.records import attachment_ids
     assert attachment_ids([{'uid':'not-a-uuid'},{},None])==set()
     row=client.post((BASE).rstrip('/'),json={'content':'public','visibility':'public','attachments':[{'url':'/legacy','type':'file'}]}).json()

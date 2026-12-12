@@ -8,7 +8,7 @@ import { normalizeAuthPolicy, useCountdown } from '../utils/authPolicy';
 import type { AuthPolicy } from '../types';
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity,
+  View, Text, TextInput, TouchableOpacity, Image,
   StyleSheet, KeyboardAvoidingView, Platform, ActivityIndicator,
   ScrollView, Modal, Linking,
 } from 'react-native';
@@ -261,7 +261,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
         <View style={[styles.card, { backgroundColor: c.cardBg, borderColor: c.borderLight }]}>
           {/* Logo */}
           <View style={styles.logoWrap}>
-            <View style={[styles.logo, { backgroundColor: c.accent }]}><Ionicons name="chatbubbles" size={32} color="#fff" /></View>
+            <Image source={require('../../assets/icon.png')} style={styles.logo} accessibilityLabel="BBTalk 图标" />
             <Text style={[styles.title, { color: c.text }]}>{isLogin ? '欢迎回来' : '创建账户'}</Text>
             <Text style={[styles.subtitle, { color: c.textSecondary }]}>{isLogin ? '随手记下生活，默认仅自己可见' : '创建账号，让记录在设备间同步'}</Text>
           </View>
@@ -472,14 +472,12 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
               <Text style={{ color: c.primary }}>忘记密码？</Text>
             </TouchableOpacity>
           )}
-          {!isLogin && (
-            <Text style={[styles.privacyText, { color: c.textTertiary }]}>
-              注册即表示同意{' '}
-              <Text style={[styles.privacyLink, { color: c.primary }]} onPress={() => Linking.openURL(`${getApiBaseUrl()}/privacy-policy/`)}>
-                隐私政策
-              </Text>
+          <Text style={[styles.privacyText, { color: c.textTertiary }]}>
+            {isLogin ? '登录即表示同意 ' : '注册即表示同意 '}
+            <Text style={[styles.privacyLink, { color: c.primary }]} onPress={() => Linking.openURL(`${getApiBaseUrl()}/privacy-policy/`)}>
+              隐私政策
             </Text>
-          )}
+          </Text>
 
           <View style={styles.divider}><View style={[styles.dividerLine, { backgroundColor: c.border }]} /><Text style={[styles.dividerText, { color: c.textTertiary }]}>{isLogin ? '新用户？' : '已有账户？'}</Text><View style={[styles.dividerLine, { backgroundColor: c.border }]} /></View>
 
@@ -580,7 +578,7 @@ const styles = StyleSheet.create({
   logoWrap: { alignItems: 'center', marginBottom: 24 },
   logo: {
     width: 64, height: 64, borderRadius: 16,
-    justifyContent: 'center', alignItems: 'center', marginBottom: 16,
+    overflow: 'hidden', marginBottom: 16,
   },
   title: { fontSize: 24, fontWeight: '700' },
   subtitle: { fontSize: 14, marginTop: 6 },

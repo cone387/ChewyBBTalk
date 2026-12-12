@@ -32,3 +32,7 @@ it.each([0, 1, 2])('reflects the all-selected state for %s selected records', co
   mount({ selectedCount: count });
   expect(tree.root.findAllByType('Icon')[1].props.name).toBe(count === 2 ? 'checkbox' : 'checkbox-outline');
 });
+it('hides the visibility button when onChangeVisibility is omitted', () => {
+  mount({ onChangeVisibility: undefined });
+  expect(tree.root.findAllByType('TouchableOpacity')).toHaveLength(4);
+});

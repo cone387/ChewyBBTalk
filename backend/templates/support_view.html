@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Support - BBTalk</title>
+    <title>帮助与支持 - BBTalk</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-                         "Helvetica Neue", Arial, "Noto Sans SC", sans-serif;
+                         "Helvetica Neue", Arial, "PingFang SC", "Noto Sans SC", sans-serif;
             line-height: 1.8; color: #1a1a1a; background-color: #f9fafb; padding: 20px;
         }
         .container {
@@ -19,13 +19,13 @@
         h1 { font-size: 1.75rem; font-weight: 700; text-align: center; margin-bottom: 8px; color: #111827; }
         .app-name { text-align: center; font-size: 0.95rem; color: #6b7280; margin-bottom: 24px; }
         h2 {
-            font-size: 1.25rem; font-weight: 600; color: #111827;
+            font-size: 1.2rem; font-weight: 600; color: #111827;
             margin-top: 28px; margin-bottom: 12px; padding-bottom: 6px;
             border-bottom: 1px solid #e5e7eb;
         }
-        h3 { font-size: 1.05rem; font-weight: 600; color: #374151; margin-top: 20px; margin-bottom: 8px; }
+        h3 { font-size: 1.05rem; font-weight: 600; color: #374151; margin-top: 18px; margin-bottom: 8px; }
         p { margin-bottom: 12px; color: #374151; font-size: 0.95rem; }
-        ul { margin-bottom: 12px; padding-left: 20px; }
+        ul, ol { margin-bottom: 12px; padding-left: 20px; }
         li { margin-bottom: 6px; color: #374151; font-size: 0.95rem; }
         a { color: #2563EB; text-decoration: none; }
         a:hover { text-decoration: underline; }
@@ -37,6 +37,7 @@
         .faq-item { margin-bottom: 18px; }
         .faq-q { font-weight: 600; color: #111827; margin-bottom: 4px; }
         .faq-a { color: #4b5563; }
+        .faq-en { color: #6b7280; font-size: 0.88rem; }
         .delete-section {
             background: #FEF2F2; border-radius: 10px; padding: 20px; margin: 20px 0;
             border: 1px solid #FECACA;
@@ -55,63 +56,65 @@
 </head>
 <body>
     <div class="container">
-        <h1>Support</h1>
-        <p class="app-name">BBTalk - Your Personal Micro-Blog</p>
+        <h1>帮助与支持 / Support</h1>
+        <p class="app-name">BBTalk - 你的私人碎碎念空间 · Personal Micro-Blog</p>
 
         <div class="contact-card">
-            <h3>📧 Contact Us</h3>
-            <p>If you need help or have any questions, please reach out to us:</p>
+            <h3>联系我们 / Contact Us</h3>
+            <p>如果您在使用过程中遇到问题，或有账号与隐私相关需求，请通过以下方式联系我们：</p>
             <ul>
-                <li>Email: <a href="mailto:cone@cone387.top">cone@cone387.top</a></li>
-                <li>GitHub Issues: <a href="https://github.com/cone387/ChewyBBTalk/issues" target="_blank">Submit a bug report or feature request</a></li>
+                <li>电子邮箱 / Email：<a href="mailto:cone@cone387.top">cone@cone387.top</a></li>
+                <li>问题反馈 / GitHub Issues：<a href="https://github.com/cone387/ChewyBBTalk/issues" target="_blank">提交 Bug 或功能建议</a></li>
+                <li>隐私政策 / Privacy Policy：<a href="/privacy-policy/">查看完整隐私政策</a></li>
             </ul>
-            <p>We typically respond within 1-2 business days.</p>
+            <p style="margin-bottom: 0;">我们通常会在 1–2 个工作日内回复（We typically respond within 1–2 business days）。</p>
         </div>
 
-        <h2>Frequently Asked Questions</h2>
+        <h2>常见问题 / FAQ</h2>
 
         <div class="faq-item">
-            <p class="faq-q">Q: How do I create an account?</p>
-            <p class="faq-a">A: Open the app, tap "Register" on the login screen, enter your email address, request a 6-digit verification code (if required by your server), and set a password to create a new account.</p>
-        </div>
-
-        <div class="faq-item">
-            <p class="faq-q">Q: How do I reset my password?</p>
-            <p class="faq-a">A: On the login screen, tap "Forgot Password" and enter your registered email address to receive a 6-digit verification code. Enter the code in the app to set a new password. If email verification is disabled on your server, please contact your server administrator or reach out to us at <a href="mailto:cone@cone387.top">cone@cone387.top</a> for assistance.</p>
+            <p class="faq-q">Q：如何注册账号？ / How do I create an account?</p>
+            <p class="faq-a">A：打开应用，在登录页点击“创建新账户”，输入邮箱地址，获取 6 位邮箱验证码（若当前服务开启验证）并设置密码即可完成注册。</p>
+            <p class="faq-en">Open the app, tap "Create Account" on the login screen, enter your email address, request a 6-digit verification code (if enabled by your server), and set a password.</p>
         </div>
 
         <div class="faq-item">
-            <p class="faq-q">Q: How do I export my data?</p>
-            <p class="faq-a">A: Go to Settings → Data Management → Export Data. You can export all your posts, tags, and attachments.</p>
+            <p class="faq-q">Q：忘记密码怎么办？ / How do I reset my password?</p>
+            <p class="faq-a">A：在登录页点击“忘记密码？”，输入注册邮箱获取 6 位验证码即可重设新密码。若您连接的是未配置邮件发送的自托管服务，请联系服务管理员或发送邮件至 <a href="mailto:cone@cone387.top">cone@cone387.top</a> 协助处理。</p>
+            <p class="faq-en">On the login screen, tap "Forgot Password" and enter your registered email address to receive a 6-digit verification code to reset your password.</p>
         </div>
 
         <div class="faq-item">
-            <p class="faq-q">Q: Can I use my own server?</p>
-            <p class="faq-a">A: Yes! BBTalk supports self-hosting. You can configure your own server address on the login screen. See our <a href="https://github.com/cone387/ChewyBBTalk" target="_blank">GitHub repository</a> for deployment instructions.</p>
+            <p class="faq-q">Q：如何导出我的数据？ / How do I export my data?</p>
+            <p class="faq-a">A：前往应用内「我的 → 备份与导出」，可选择导出 JSON 数据或包含全部附件的完整 ZIP 备份包。</p>
         </div>
 
         <div class="faq-item">
-            <p class="faq-q">Q: Is my data secure?</p>
-            <p class="faq-a">A: Yes. All data is transmitted via HTTPS encryption. You can also configure your own S3-compatible storage to have full control over your data.</p>
+            <p class="faq-q">Q：可以连接自己部署的服务吗？ / Can I use my own server?</p>
+            <p class="faq-a">A：支持。在登录页底部点击“使用自建服务”，即可添加并切换到您的自托管后端地址。部署说明见 <a href="https://github.com/cone387/ChewyBBTalk" target="_blank">GitHub 仓库</a>。</p>
+        </div>
+
+        <div class="faq-item">
+            <p class="faq-q">Q：我的记录安全吗？ / Is my data secure?</p>
+            <p class="faq-a">A：所有记录默认仅自己可见，全链路通过 HTTPS 加密传输，支持应用内防窥锁与 Face ID 生物识别保护，并支持配置自有 S3 兼容存储。</p>
         </div>
 
         <div class="delete-section">
-            <h3>🗑️ Account Deletion</h3>
-            <p>You can permanently delete your account and all associated data directly within the app:</p>
-            <ol style="padding-left: 20px; margin-bottom: 12px;">
-                <li style="margin-bottom: 6px; color: #374151;">Open the app and sign in</li>
-                <li style="margin-bottom: 6px; color: #374151;">Go to <strong>Settings</strong> (gear icon)</li>
-                <li style="margin-bottom: 6px; color: #374151;">Tap <strong>"Account & Security"</strong> or the <strong>"Delete Account"</strong> button at the bottom</li>
-                <li style="margin-bottom: 6px; color: #374151;">In the Danger Zone section, tap <strong>"Delete Account"</strong></li>
-                <li style="margin-bottom: 6px; color: #374151;">Confirm by entering your password and tap <strong>"Confirm Delete"</strong></li>
+            <h3>永久删除账号 / Account Deletion</h3>
+            <p>您可以直接在应用内永久删除您的账号及全部关联数据：</p>
+            <ol>
+                <li>打开应用并登录您的账号</li>
+                <li>点击底部导航栏的<strong>「我的」</strong></li>
+                <li>进入<strong>「账号与安全」</strong></li>
+                <li>滑动到页面底部的「危险操作」区域，点击<strong>「删除账号」</strong></li>
+                <li>输入登录密码并点击<strong>「确认删除」</strong></li>
             </ol>
-            <p><strong>Warning:</strong> This action is irreversible. All your data including posts, tags, and attachments will be permanently deleted. We recommend exporting your data before deletion.</p>
-            <p>If you are unable to delete your account through the app, please contact us at <a href="mailto:cone@cone387.top">cone@cone387.top</a> and we will process your request within 2 business days.</p>
+            <p><strong>注意：</strong>删除账号不可撤销，您的所有碎碎念、标签、评论、推送提醒绑定及附件将被永久清除。建议删除前先通过「备份与导出」保存副本。</p>
+            <p style="margin-bottom: 0;">如无法通过应用操作，请发送邮件至 <a href="mailto:cone@cone387.top">cone@cone387.top</a>，我们将在 2 个工作日内为您处理并永久删除数据。</p>
         </div>
 
-        <h2>About BBTalk</h2>
-        <p>BBTalk is a personal micro-blogging app for capturing your daily thoughts, ideas, and moments. It supports text, images, audio, and video attachments, with features like tags, privacy lock, and data export.</p>
-        <p>For more information, visit our <a href="https://github.com/cone387/ChewyBBTalk" target="_blank">GitHub repository</a>.</p>
+        <h2>关于 BBTalk</h2>
+        <p>BBTalk 是一款简洁、私密的个人碎碎念记录工具，支持文字、Markdown、图片、语音转文字、音视频附件、标签整理、日历回顾、防窥保护与完整数据导出。</p>
 
         <div class="footer">
             <p>&copy; 2024-2026 BBTalk. All rights reserved.</p>

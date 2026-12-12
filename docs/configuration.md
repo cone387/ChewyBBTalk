@@ -42,7 +42,7 @@ cp .env.example .env
 - `ALLOW_SVG_UPLOAD`（默认 `false`）：默认拒绝新上传 `.svg`；历史 `.svg` 附件访问时强制 `attachment` 下载并附带 `Content-Security-Policy: sandbox`。
 - `S3_ALLOW_PRIVATE_ENDPOINTS` / `S3_ALLOW_HTTP_ENDPOINT`（默认均为 `false`）：校验用户级 S3 Endpoint 协议及 DNS 解析结果，阻断回环、私网、链路本地和云元数据 IP（SSRF 防护）。自托管连接局域网 HTTP MinIO 时可显式设为 `true`。
 - `USER_CUSTOM_S3_ENABLED`（默认 `true`）：托管实例设为 `false` 时，禁止普通用户新增、编辑或测试自定义 S3 配置（不影响已有附件读取）。
-- `PUBLIC_FEED_ENABLED`（默认 `true`）：托管实例设为 `false` 时，关闭 `/api/v1/bbtalk/public*` 跨用户公开流与未登录附件枚举。无论是否开启，公开记录均会剥离 `context.device` 中的 `ip` 与 `ua`。
+- `PUBLIC_FEED_ENABLED`（默认 `false`）：默认关闭 `/api/v1/bbtalk/public*` 跨用户公开流与未登录附件枚举；自托管实例如需开启，可显式设为 `true`。无论是否开启，公开记录均会剥离 `context.device`（`ip` / `ua`）与 `context.location`。
 - `USER_STORAGE_QUOTA_BYTES`（默认 `0`，不限制）：按账号累计附件体积限制上传和导入，超限时返回 HTTP 413（`storage_quota_exceeded`）。
 - `EMAIL_VERIFICATION_REQUIRED`（留空时自动跟随 `EMAIL_HOST`）：无 SMTP 自托管留空 `EMAIL_HOST` 即可开箱使用纯「邮箱 + 密码」登录/注册/换绑；官方或公网托管建议配置 SMTP 并显式设为 `true`，防止误删 SMTP 配置时降级为免验证注册。`DEFAULT_FROM_EMAIL` 为裸邮箱时自动以 `BBTalk` 作为发件人昵称。
 

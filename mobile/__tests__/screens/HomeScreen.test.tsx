@@ -571,7 +571,7 @@ describe('HomeScreen batch mode', () => {
     expect(mockBatch.value.exitBatchMode).toHaveBeenCalled();
   });
 
-  it('applies tag and visibility pickers to the selected records', async () => {
+  it('applies tag picker to the selected records without exposing batch visibility changes', async () => {
     mockBatch.value.batchMode = true;
     mockBatch.value.selectedIds = new Set(['a']);
     await mountHome();
@@ -581,9 +581,7 @@ describe('HomeScreen batch mode', () => {
     expect(mockBatch.value.batchUpdateTags).not.toHaveBeenCalled();
     await act(async () => { await mockXConfirm.mock.calls.at(-1)[2](); });
     expect(mockBatch.value.batchUpdateTags).toHaveBeenCalledWith(['a'], ['工作']);
-    await press('批量改可见性');
-    await press('确认可见性选择');
-    expect(mockBatch.value.batchUpdateVisibility).toHaveBeenCalledWith(['a'], 'private');
+    expect(mockVisibilityPicker).not.toHaveBeenCalled();
     await press('批量改标签');
     await press('确认空标签');
     await act(async () => { await mockXConfirm.mock.calls.at(-1)[2](); });
@@ -946,16 +944,13 @@ describe('HomeScreen search and pickers', () => {
     expect(mockAsyncStorage.setItem).not.toHaveBeenCalled();
   });
 
-  it('closes the tag and visibility pickers through their cancel buttons', async () => {
+  it('closes the tag picker through its cancel button', async () => {
     mockBatch.value.batchMode = true;
     mockBatch.value.selectedIds = new Set(['a']);
     await mountHome();
     await press('批量改标签');
     await press('关闭标签选择');
     expect(mockTagPicker.mock.calls[mockTagPicker.mock.calls.length - 1]![0].visible).toBe(false);
-    await press('批量改可见性');
-    await press('关闭可见性选择');
-    expect(mockVisibilityPicker.mock.calls[mockVisibilityPicker.mock.calls.length - 1]![0].visible).toBe(false);
   });
 
   it('skips guarded batch and long-press actions with nothing selected', async () => {
@@ -967,15 +962,10 @@ describe('HomeScreen search and pickers', () => {
     await press('批量删除');
     expect(mockBatch.value.batchDelete).not.toHaveBeenCalled();
     await press('批量改标签');
-    await press('批量改可见性');
     expect(mockTagPicker.mock.calls[mockTagPicker.mock.calls.length - 1]![0].visible).toBe(false);
-    expect(mockVisibilityPicker.mock.calls[mockVisibilityPicker.mock.calls.length - 1]![0].visible).toBe(false);
     const tagProps = mockTagPicker.mock.calls[mockTagPicker.mock.calls.length - 1]![0];
-    const visProps = mockVisibilityPicker.mock.calls[mockVisibilityPicker.mock.calls.length - 1]![0];
     await act(async () => { tagProps.onConfirm(['工作']); });
-    await act(async () => { visProps.onConfirm('public'); });
     expect(mockBatch.value.batchUpdateTags).not.toHaveBeenCalled();
-    expect(mockBatch.value.batchUpdateVisibility).not.toHaveBeenCalled();
   });
 });
 

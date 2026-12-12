@@ -108,7 +108,7 @@ class Settings:
         default_factory=lambda: boolean('USER_CUSTOM_S3_ENABLED', True)
     )
     public_feed_enabled: bool = field(
-        default_factory=lambda: boolean('PUBLIC_FEED_ENABLED', True)
+        default_factory=lambda: boolean('PUBLIC_FEED_ENABLED', False)
     )
     user_storage_quota_bytes: int = field(
         default_factory=lambda: int(os.getenv('USER_STORAGE_QUOTA_BYTES', 0))

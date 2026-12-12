@@ -1,0 +1,23 @@
+{
+  "build": "1.3.20 (pending)",
+  "checked_on": "2026-12-12",
+  "enforce": false,
+  "checks": {
+    "demo_account": "todo",
+    "live_backend": "todo",
+    "review_notes": "todo",
+    "screenshots_match_build": "todo",
+    "account_deletion_device_test": "todo",
+    "privacy_labels_match_runtime": "todo",
+    "iap_reachable_by_reviewer": "n/a"
+  },
+  "notes": {
+    "demo_account": "在 App Store Connect 审核备注中填写 https://bbtalk.space 的可用测试邮箱与密码，确保无需人工协助即可登录",
+    "live_backend": "确认 https://bbtalk.space 在审核期间持续在线，且 PUBLIC_FEED_ENABLED=false、邮箱发码与注册策略与送审一致",
+    "review_notes": "在 App Store Connect 填写审核说明并附上真机核心流程录屏（登录/注册、文字+语音记录、删除账号）",
+    "screenshots_match_build": "用 1.3.20 重拍动态岛 iPhone 截图（1179x2556 或 1206x2622），替换 2026-04 旧版截图",
+    "account_deletion_device_test": "在 1.3.20 TestFlight 真机构建上实测应用内删除账号并确认原账号无法重新登录",
+    "privacy_labels_match_runtime": "核对 App Store Connect 隐私标签与 mobile/app.json ios.privacyManifests 及 /privacy-policy/ 一致（无跨应用追踪）",
+    "iap_reachable_by_reviewer": "N/A. BBTalk 为免费个人记录工具，不包含应用内购买或订阅功能。"
+  }
+}

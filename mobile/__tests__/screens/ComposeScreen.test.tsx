@@ -310,14 +310,11 @@ describe('ComposeScreen rendering and modes', () => {
     expect(input().props.value).toBe('#tag hello **bold**');
   });
 
-  it('toggles visibility immediately in both directions without a confirmation', async () => {
+  it('keeps new records private without a public visibility toggle', async () => {
     await mountCompose();
-    await press('修改可见性');
-    expect(hasText('公开可见')).toBe(true);
-    expect(tappable('修改可见性').props.accessibilityValue).toEqual({ text: '公开可见' });
-    expect(tappable('发布')).toBeDefined();
-    await press('修改可见性');
     expect(hasText('仅自己可见')).toBe(true);
+    expect(tappable('修改可见性')).toBeUndefined();
+    expect(tappable('保存')).toBeDefined();
     expect(mockConfirmPublic).not.toHaveBeenCalled();
   });
 
@@ -1184,12 +1181,13 @@ describe('ComposeScreen editing details', () => {
     expect(mockEnqueue.mock.calls[0][0].payload.context).toEqual({ source: SOURCE_CONTEXT });
   });
 
-  it('returns to private visibility without asking again', async () => {
+  it('allows switching a legacy public record back to private without asking again', async () => {
+    mockRoute.params = { editItem: makeEditItem({ visibility: 'public' }) };
     await mountCompose();
-    await press('修改可见性');
     expect(hasText('公开可见')).toBe(true);
     await press('修改可见性');
     expect(hasText('仅自己可见')).toBe(true);
+    expect(tappable('修改可见性')).toBeUndefined();
     expect(mockConfirmPublic).not.toHaveBeenCalled();
   });
 

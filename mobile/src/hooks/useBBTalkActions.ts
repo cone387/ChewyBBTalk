@@ -1,4 +1,3 @@
-import { confirmPublicVisibility } from '../utils/confirmPublicVisibility';
 import { getSession, isCurrentSession, onSessionChange } from '../services/session';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
@@ -85,34 +84,33 @@ export function useBBTalkActions({ showError, onNavigateCompose }: UseBBTalkActi
 
   const toggleVisibility = useCallback((item: BBTalk) => {
     const operation = createPrivacyOperation();
-    if (!operation.isCurrent()) return;
-    const newVis = item.visibility === 'public' ? 'private' : 'public';
+    if (!operation.isCurrent() || item.visibility !== 'public') return;
     const apply = () => {
       if (!isCurrentSession(session) || !operation.isCurrent()) return;
-      dispatch(updateBBTalkAsync({ id: item.id, data: { visibility: newVis } as any })).unwrap().catch(() => { if (operation.isCurrent()) showError('修改失败', '可见性未更新，请重试'); });
+      dispatch(updateBBTalkAsync({ id: item.id, data: { visibility: 'private' } as any })).unwrap().catch(() => { if (operation.isCurrent()) showError('修改失败', '可见性未更新，请重试'); });
     };
-    if (newVis === 'public') confirmPublicVisibility(apply);
-    else xConfirm('设为仅自己可见？', '更改后，公开页面将无法继续查看这条记录。', apply);
-  }, [dispatch]);
+    xConfirm('设为仅自己可见？', '更改后，这条记录将仅自己可见。', apply);
+  }, [dispatch, showError]);
 
   const showMenu = useCallback((item: BBTalk) => {
     const operation = createPrivacyOperation();
     if (!operation.isCurrent()) return;
-    xActionSheet('操作', [
+    const options: Array<{ text: string; destructive?: boolean }> = [
       { text: '编辑' },
       { text: item.isPinned ? '取消置顶' : '置顶' },
       { text: '分享' },
       { text: '复制' },
       { text: '删除', destructive: true },
-      { text: item.visibility === 'public' ? '设为仅自己可见' : '设为公开可见' },
-    ], idx => {
+    ];
+    if (item.visibility === 'public') options.push({ text: '设为仅自己可见' });
+    xActionSheet('操作', options, idx => {
       if (!isCurrentSession(session) || !operation.isCurrent()) return;
       if (idx === 0) onNavigateCompose(item);
       if (idx === 1) dispatch(togglePinAsync(item.id));
       if (idx === 2) shareBBTalk(item);
       if (idx === 3) Clipboard.setStringAsync(item.content);
       if (idx === 4) handleDelete(item);
-      if (idx === 5) toggleVisibility(item);
+      if (idx === 5 && item.visibility === 'public') toggleVisibility(item);
     });
   }, [dispatch, handleDelete, onNavigateCompose, shareBBTalk, toggleVisibility]);
 

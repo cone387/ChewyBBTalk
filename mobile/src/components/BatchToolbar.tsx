@@ -19,7 +19,7 @@ export interface BatchToolbarProps {
   onSelectAll: () => void;
   onDelete: () => void;
   onChangeTags: () => void;
-  onChangeVisibility: () => void;
+  onChangeVisibility?: () => void;
   onClose: () => void;
   theme: Theme;
 }
@@ -104,14 +104,16 @@ function BatchToolbar({
           color={c.primary}
           disabledColor={c.textTertiary}
         />
-        <ActionButton
-          icon="eye-outline"
-          label="改可见性"
-          onPress={onChangeVisibility}
-          disabled={isExecuting || !hasSelection}
-          color={c.primary}
-          disabledColor={c.textTertiary}
-        />
+        {onChangeVisibility ? (
+          <ActionButton
+            icon="eye-outline"
+            label="改可见性"
+            onPress={onChangeVisibility}
+            disabled={isExecuting || !hasSelection}
+            color={c.primary}
+            disabledColor={c.textTertiary}
+          />
+        ) : null}
       </View>
     </GlassSurface>
   );

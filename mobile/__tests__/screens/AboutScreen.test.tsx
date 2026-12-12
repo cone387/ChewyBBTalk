@@ -1,6 +1,6 @@
 jest.mock('react-native', () => ({
   __esModule: true,
-  View: 'View', Text: 'Text', ScrollView: 'ScrollView', TouchableOpacity: 'TouchableOpacity',
+  View: 'View', Text: 'Text', ScrollView: 'ScrollView', TouchableOpacity: 'TouchableOpacity', Image: 'Image',
   Linking: { openURL: jest.fn(async () => undefined) },
   ActivityIndicator: 'ActivityIndicator',
   StyleSheet: { create: (value: unknown) => value },

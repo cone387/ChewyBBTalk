@@ -402,12 +402,19 @@ test('discard waits for previous writes and never restores discarded input', asy
   expect(await AsyncStorage.getItem(`compose_draft:${getSession().scope}`)).toBeNull();
 });
 
-test('visibility switches immediately without a confirmation or dropdown', async () => {
+test('new records stay private without a public toggle while legacy public records can revert to private', async () => {
   const screen = mount(); await act(async () => {});
-  fireEvent.press(screen.getByLabelText('修改可见性'));
-  expect(screen.getByText('公开可见')).toBeTruthy();
-  fireEvent.press(screen.getByLabelText('修改可见性'));
   expect(screen.getByText('仅自己可见')).toBeTruthy();
+  expect(screen.queryByLabelText('修改可见性')).toBeNull();
+  screen.unmount();
+
+  mockParams = { editItem: { ...existingRecord(), visibility: 'public' } };
+  const legacy = mount();
+  await act(async () => {});
+  expect(legacy.getByText('公开可见')).toBeTruthy();
+  fireEvent.press(legacy.getByLabelText('修改可见性'));
+  expect(legacy.getByText('仅自己可见')).toBeTruthy();
+  expect(legacy.queryByLabelText('修改可见性')).toBeNull();
   expect(xConfirm).not.toHaveBeenCalled();
   expect(xActionSheet).not.toHaveBeenCalled();
 });

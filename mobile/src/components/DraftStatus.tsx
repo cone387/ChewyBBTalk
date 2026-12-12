@@ -19,7 +19,7 @@ export default function DraftStatus({
   error,
 }: {
   visibility: string;
-  onVisibility: () => void;
+  onVisibility?: () => void;
   status: string;
   onSave: () => void;
   pending: PendingMedia[];
@@ -31,17 +31,24 @@ export default function DraftStatus({
   return (
     <View style={{ backgroundColor: c.surface, paddingHorizontal: 16 }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' }}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="修改可见性"
-          accessibilityValue={{ text: visibilityPresentation(visibility).label }}
-          accessibilityHint={visibility === 'public' ? '点按切换为仅自己可见' : '点按切换为公开可见'}
-          onPress={onVisibility}
-          style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 }}
-        >
-          <Ionicons name={visibilityPresentation(visibility).icon} size={16} color={c.textSecondary} />
-          <Text style={{ color: c.textSecondary, fontSize: 13 }}>{visibilityPresentation(visibility).label}</Text>
-        </TouchableOpacity>
+        {onVisibility ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="修改可见性"
+            accessibilityValue={{ text: visibilityPresentation(visibility).label }}
+            accessibilityHint={visibility === 'public' ? '点按切换为仅自己可见' : '点按切换为公开可见'}
+            onPress={onVisibility}
+            style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+          >
+            <Ionicons name={visibilityPresentation(visibility).icon} size={16} color={c.textSecondary} />
+            <Text style={{ color: c.textSecondary, fontSize: 13 }}>{visibilityPresentation(visibility).label}</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name={visibilityPresentation(visibility).icon} size={16} color={c.textSecondary} />
+            <Text style={{ color: c.textSecondary, fontSize: 13 }}>{visibilityPresentation(visibility).label}</Text>
+          </View>
+        )}
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="重试保存草稿"

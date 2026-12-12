@@ -1,6 +1,6 @@
 import { UI } from '../theme/materials';
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking, ActivityIndicator, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
@@ -77,9 +77,7 @@ export default function AboutScreen() {
       contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, width: '100%', maxWidth: 760, alignSelf: 'center' }}
     >
       <View style={[styles.logoCard, { backgroundColor: c.cardBg }]}>
-        <View style={[styles.logoIcon, { backgroundColor: c.primary }]}>
-          <Ionicons name="chatbubbles" size={36} color="#fff" />
-        </View>
+        <Image source={require('../../assets/icon.png')} style={styles.logoIcon} accessibilityLabel="BBTalk 图标" />
         <Text style={[styles.appName, { color: c.text }]}>BBTalk</Text>
         <Text style={[styles.versionText, { color: c.textSecondary }]}>版本 {version} (Build {buildNumber})</Text>
         <Text style={[styles.descText, { color: c.textTertiary }]}>记录生活的点滴碎碎念</Text>
@@ -121,7 +119,7 @@ const styles = StyleSheet.create({
   logoCard: {
     borderRadius: UI.radius.card, padding: 28, alignItems: 'center', marginBottom: 14,
   },
-  logoIcon: { width: 72, height: 72, borderRadius: 18, justifyContent: 'center', alignItems: 'center', marginBottom: 14 },
+  logoIcon: { width: 72, height: 72, borderRadius: 18, overflow: 'hidden', marginBottom: 14 },
   appName: { fontSize: 22, fontWeight: '700' },
   versionText: { fontSize: 14, marginTop: 4 },
   descText: { fontSize: 13, marginTop: 6 },

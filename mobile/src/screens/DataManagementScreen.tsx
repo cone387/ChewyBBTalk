@@ -46,10 +46,11 @@ async function saveAndShare(blob: Blob, fileName: string, mimeType: string, asse
 
   const contents = mimeType === 'application/json' ? await blobToText(blob) : await blobToBase64(blob);
   assertCurrent();
-  // 解码完成后再次核对会话，再写文件。
-  const exportDir = new Directory(Paths.document, 'bbtalk_exports');
+  // 解码完成后再次核对会话，再写临时缓存目录（避免进入 iCloud 备份）。
+  const exportDir = new Directory(Paths.cache, 'bbtalk_exports');
   if (!exportDir.exists) exportDir.create();
   const file = new FSFile(exportDir, fileName);
+  let shared = false;
 
   try {
     if (mimeType === 'application/json') {
@@ -63,16 +64,19 @@ async function saveAndShare(blob: Blob, fileName: string, mimeType: string, asse
     const canShare = await Sharing.isAvailableAsync();
     assertCurrent();
     if (canShare) {
+      shared = true;
       await Sharing.shareAsync(file.uri, { mimeType, dialogTitle: '导出数据' });
       assertCurrent();
       return '文件已生成，请在分享面板中保存或发送';
     }
     return `文件已保存至：${file.uri}`;
   } finally {
-    try { assertCurrent(); }
-    catch {
-      // An asynchronous native write can finish after the account has changed.
-      try { file.delete(); } catch { /* OS cleanup can fail, but never share stale data. */ }
+    let keepFile = false;
+    if (!shared) {
+      try { assertCurrent(); keepFile = true; } catch { keepFile = false; }
+    }
+    if (!keepFile) {
+      try { file.delete(); } catch { /* OS cleanup can fail, but never retain or share stale exports. */ }
     }
   }
 }

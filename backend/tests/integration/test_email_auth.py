@@ -466,6 +466,7 @@ def test_change_email_no_smtp_mode(app, client):
 
 
 def test_public_comment_never_leaks_registered_user_email(app):
+    app.state.settings.public_feed_enabled = True
     app.state.settings.email_code_enabled = False
     app.state.settings.email_verification_required = False
     with TestClient(app) as client:

@@ -7,7 +7,7 @@ import OutboxScreen from './src/screens/OutboxScreen';
 import PasswordRecoveryScreen from './src/screens/PasswordRecoveryScreen';
 import { getSession, onSessionChange } from './src/services/session';
 import React, { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
-import { ActivityIndicator, View, Platform, AppState } from 'react-native';
+import { ActivityIndicator, View, Platform, AppState, useColorScheme } from 'react-native';
 import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -237,6 +237,7 @@ export default function App() {
   }, []);
   const [isReady, setIsReady] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const colorScheme = useColorScheme();
   useEffect(() => {
     if (Platform.OS !== 'ios' || !isReady || isAuthenticated) return;
     const retryRevocations = () => {
@@ -305,7 +306,7 @@ export default function App() {
     void clearWidget('logout');
   }, []);
 
-  if (!isReady) return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F9FAFB' }}><ActivityIndicator size="large" color="#7C3AED" /></View>;
+  if (!isReady) return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colorScheme === 'dark' ? '#0F172A' : '#F9FAFB' }}><ActivityIndicator size="large" color="#7C3AED" /></View>;
 
   return (
     <ErrorBoundary>

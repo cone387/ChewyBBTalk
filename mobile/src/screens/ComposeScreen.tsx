@@ -627,7 +627,7 @@ export default function ComposeScreen({ lockedCapture = false, onRequestUnlock }
       </View>}
       <DraftStatus
         visibility={visibility}
-        onVisibility={() => setVisibility(value => value === 'public' ? 'private' : 'public')}
+        onVisibility={visibility === 'public' ? () => setVisibility('private') : undefined}
         status={autosave.status}
         onSave={() => { void autosave.save().catch(() => {}); }}
         pending={pendingMedia}

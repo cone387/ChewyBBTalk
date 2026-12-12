@@ -86,6 +86,7 @@ def test_unsafe_paths(key):
 
 
 def test_attachment_permissions_head_ranges_and_visibility(app,client):
+    app.state.settings.public_feed_enabled = True
     file=client.post((FILES).rstrip('/'),files={'file':('image.png',b'0123456789')}).json()
     assert client.head(file['preview_url']).status_code==200
     assert client.head(file['preview_url']).content==b''
@@ -109,6 +110,7 @@ def test_attachment_permissions_head_ranges_and_visibility(app,client):
 
 
 def test_mobile_private_upload_stays_hidden_until_public_record(app, client):
+    app.state.settings.public_feed_enabled = True
     file = client.post(FILES.rstrip('/'), files={'file': ('voice.mp3', b'0123456789')},
                        data={'is_public': 'false'}).json()
     with TestClient(app) as anonymous:

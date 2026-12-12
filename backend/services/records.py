@@ -67,6 +67,7 @@ def record_data(db, records, *, public=False):
         if public and isinstance(context, dict):
             context = copy.deepcopy(context)
             context.pop('device', None)
+            context.pop('location', None)
         data = {
             key: getattr(record, key)
             for key in (

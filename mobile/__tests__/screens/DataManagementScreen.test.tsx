@@ -15,9 +15,9 @@ jest.mock('expo-file-system/next', () => {
     uri: string;
     write = jest.fn();
     delete = jest.fn();
-    constructor(dir: any, name: string) { this.dir = dir; this.name = name; this.uri = `file:///doc/bbtalk_exports/${name}`; instances.push(this); }
+    constructor(dir: any, name: string) { this.dir = dir; this.name = name; this.uri = `file://${dir.base}/bbtalk_exports/${name}`; instances.push(this); }
   }
-  return { Paths: { document: '/doc' }, Directory, File, __instances: instances };
+  return { Paths: { cache: '/cache', document: '/doc' }, Directory, File, __instances: instances };
 });
 
 jest.mock('expo-file-system/legacy', () => ({ writeAsStringAsync: jest.fn(() => Promise.resolve()) }));
@@ -170,6 +170,8 @@ describe('DataManagementScreen export', () => {
     expect(file.name).toMatch(/^bbtalk_export_\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.json$/);
     expect(file.write).toHaveBeenCalledWith('{"records":[]}');
     expect(Sharing.shareAsync).toHaveBeenCalledWith(file.uri, { mimeType: 'application/json', dialogTitle: '导出数据' });
+    expect(file.uri).toContain('/cache/bbtalk_exports/');
+    expect(file.delete).toHaveBeenCalled();
     expect(mockXAlert).toHaveBeenCalledWith('导出文件已生成', '文件已生成，请在分享面板中保存或发送');
   });
 

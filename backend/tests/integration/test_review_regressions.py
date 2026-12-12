@@ -60,6 +60,7 @@ def test_repair_stamped_database_without_sessions(tmp_path):
 
 
 def test_public_comments_are_read_only_and_private_comments_stay_private(client, app):
+    app.state.settings.public_feed_enabled = True
     public = client.post((BASE).rstrip('/'), json={'content': 'public', 'visibility': 'public'}).json()
     private = client.post((BASE).rstrip('/'), json={'content': 'private'}).json()
     for record in (public, private):

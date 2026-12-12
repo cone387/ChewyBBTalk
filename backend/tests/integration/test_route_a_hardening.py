@@ -264,6 +264,8 @@ def test_registration_accepts_strong_password(app):
 
 
 def test_public_endpoints_strip_context_device_without_mutating_db(app, client):
+    assert app.state.settings.public_feed_enabled is False
+    app.state.settings.public_feed_enabled = True
     created = client.post(
         BASE,
         json={
@@ -283,16 +285,18 @@ def test_public_endpoints_strip_context_device_without_mutating_db(app, client):
     assert 'device' in owner_detail['context']
     assert owner_detail['context']['location'] == {'city': 'Shanghai'}
 
-    # Unauthenticated public feed & public detail strip context.device
+    # Unauthenticated public feed & public detail strip context.device and context.location
     with TestClient(app) as anon:
         feed = anon.get(BASE + '/public').json()
         assert len(feed['items']) == 1
         assert 'device' not in feed['items'][0]['context']
-        assert feed['items'][0]['context']['location'] == {'city': 'Shanghai'}
+        assert 'location' not in feed['items'][0]['context']
+        assert feed['items'][0]['context']['weather'] == 'sunny'
 
         detail = anon.get(f'{BASE}/public/{uid}').json()
         assert 'device' not in detail['context']
-        assert detail['context']['location'] == {'city': 'Shanghai'}
+        assert 'location' not in detail['context']
+        assert detail['context']['weather'] == 'sunny'
 
     # DB row was never mutated
     with app.state.sessions() as db:

@@ -33,7 +33,6 @@ import SearchBar, { SearchInput } from '../components/SearchBar';
 import TagTabs from '../components/TagTabs';
 import BatchToolbar from '../components/BatchToolbar';
 import TagPickerModal from '../components/TagPickerModal';
-import VisibilityPickerModal from '../components/VisibilityPickerModal';
 import OfflineBanner from '../components/OfflineBanner';
 import CommentInputModal from '../components/CommentInputModal';
 import DraftNotice from '../components/DraftNotice';
@@ -171,7 +170,6 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
     return () => onRecordingChange?.(false);
   }, [recordingVisible, onRecordingChange]);
   const [tagPickerVisible, setTagPickerVisible] = useState(false);
-  const [visibilityPickerVisible, setVisibilityPickerVisible] = useState(false);
 
   const handleLongPress = useCallback((item: BBTalk) => {
     if (!batch.batchMode) {
@@ -192,12 +190,6 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
     setTagPickerVisible(true);
   }, [batch.selectedIds, guardOfflineWrite]);
 
-  const handleBatchChangeVisibility = useCallback(() => {
-    if (guardOfflineWrite()) return;
-    if (batch.selectedIds.size === 0) return;
-    setVisibilityPickerVisible(true);
-  }, [batch.selectedIds, guardOfflineWrite]);
-
   const handleTagPickerConfirm = useCallback((selectedTagNames: string[]) => {
     setTagPickerVisible(false);
     const ids = Array.from(batch.selectedIds);
@@ -208,13 +200,6 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
       () => { if (operation.isCurrent()) void batch.batchUpdateTags(ids, selectedTagNames); }, undefined,
       { confirmText: selectedTagNames.length ? '替换标签' : '清空标签' });
   }, [batch.selectedIds, batch.batchUpdateTags]);
-
-  const handleVisibilityPickerConfirm = useCallback((visibility: 'public' | 'private') => {
-    setVisibilityPickerVisible(false);
-    const ids = Array.from(batch.selectedIds);
-    if (ids.length === 0) return;
-    batch.batchUpdateVisibility(ids, visibility);
-  }, [batch.selectedIds, batch.batchUpdateVisibility]);
 
   // Android BackHandler: exit batch mode on back press
   useEffect(() => {
@@ -536,7 +521,6 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
           onSelectAll={handleBatchSelectAll}
           onDelete={handleBatchDelete}
           onChangeTags={handleBatchChangeTags}
-          onChangeVisibility={handleBatchChangeVisibility}
           onClose={batch.exitBatchMode}
           theme={theme}
         />
@@ -615,12 +599,6 @@ export default function HomeScreen({ selectedTag, selectedDate, onLockChange, on
         tags={tags}
         onConfirm={handleTagPickerConfirm}
         onClose={() => setTagPickerVisible(false)}
-        theme={theme}
-      />
-      <VisibilityPickerModal
-        visible={visibilityPickerVisible}
-        onConfirm={handleVisibilityPickerConfirm}
-        onClose={() => setVisibilityPickerVisible(false)}
         theme={theme}
       />
       <CommentInputModal

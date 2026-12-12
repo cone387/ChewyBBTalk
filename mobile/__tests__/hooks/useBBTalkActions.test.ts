@@ -98,16 +98,24 @@ it.each([0, 1, 2, 3, 4])('dispatches menu operation %s through the actual hook',
   if (index === 3) expect(Clipboard.setStringAsync).toHaveBeenCalledWith(first.content);
   if (index === 4) expect(result.current.pendingDelete?.bbtalk).toEqual(first);
 });
-it('keeps public/private visibility unchanged until confirmation and reports failed updates', async () => {
-  const { result } = actions(); act(() => result.current.toggleVisibility(first));
+it('does not expose public visibility toggle for private records and allows reverting legacy public records to private', async () => {
+  const { result } = actions();
+  act(() => result.current.showMenu(first));
+  const privateOptions = (xActionSheet as jest.Mock).mock.calls[0][1];
+  expect(privateOptions.map((o: any) => o.text)).not.toContain('设为公开可见');
+  act(() => result.current.toggleVisibility(first));
+  expect(xConfirm).not.toHaveBeenCalled();
   expect(updateBBTalkAsync).not.toHaveBeenCalled();
+
+  const legacyPublic = { ...first, visibility: 'public' as const };
+  act(() => result.current.showMenu(legacyPublic));
+  const publicOptions = (xActionSheet as jest.Mock).mock.calls[1][1];
+  expect(publicOptions[5].text).toBe('设为仅自己可见');
+  act(() => { (xActionSheet as jest.Mock).mock.calls[1][2](5); });
   unwrap.mockRejectedValueOnce(new Error('offline'));
   await act(async () => { (xConfirm as jest.Mock).mock.calls[0][2](); });
-  expect(updateBBTalkAsync).toHaveBeenCalledWith({ id: first.id, data: { visibility: 'public' } });
+  expect(updateBBTalkAsync).toHaveBeenCalledWith({ id: first.id, data: { visibility: 'private' } });
   expect(showError).toHaveBeenCalledWith('修改失败', expect.any(String));
-  act(() => result.current.toggleVisibility({ ...first, visibility: 'public' }));
-  await act(async () => { (xConfirm as jest.Mock).mock.calls[1][2](); });
-  expect(updateBBTalkAsync).toHaveBeenLastCalledWith({ id: first.id, data: { visibility: 'private' } });
 });
 it('shares once while busy and recovers after a failed share', async () => {
   const { result } = actions();
@@ -224,7 +232,7 @@ it('ignores menu actions chosen after an account switch', async () => {
 });
 it('drops a visibility change confirmed after an account switch', async () => {
   const { result } = actions();
-  act(() => result.current.toggleVisibility(first));
+  act(() => result.current.toggleVisibility({ ...first, visibility: 'public' }));
   clearSession();
   await act(async () => { (xConfirm as jest.Mock).mock.calls[0][2](); });
   expect(updateBBTalkAsync).not.toHaveBeenCalled();

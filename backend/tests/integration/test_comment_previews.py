@@ -88,6 +88,8 @@ def test_hundred_record_previews_have_constant_sql_and_bounded_bodies(app, clien
 
 @pytest.mark.parametrize('prefix', ['', '/public'])
 def test_comment_pagination_order_default_page_and_head(app, client, prefix):
+    if prefix:
+        app.state.settings.public_feed_enabled = True
     uid = seed(app, comment_count=25)[0]
     if prefix:
         client.headers.pop('Authorization')
@@ -124,6 +126,7 @@ def test_comment_pagination_order_default_page_and_head(app, client, prefix):
 
 
 def test_preview_and_paginated_comments_keep_visibility_and_ownership(app, client):
+    app.state.settings.public_feed_enabled = True
     private_uid = seed(app, public=False)[0]
     with app.state.sessions() as db:
         stranger = db.scalar(select(User).where(User.username == 'comment-author'))
