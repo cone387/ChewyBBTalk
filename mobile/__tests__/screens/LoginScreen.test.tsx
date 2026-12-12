@@ -292,6 +292,79 @@ it('shows SMTP notice and blocks registration in strict-unconfigured mode', asyn
   expect(registerMock).not.toHaveBeenCalled();
 });
 
+it('falls back to password login instead of hiding both inputs when policy is loading or fails after selecting code login', async () => {
+  savedServers([{ label: '自建服务', url: 'https://custom.example' }]);
+  await mount();
+  await press('验证码登录');
+  expect(input('验证码')).toBeDefined();
+  expect(input('密码')).toBeUndefined();
+
+  await press('使用自建服务');
+  await press('默认服务');
+  let resolvePolicy!: (value: any) => void;
+  policy.mockReturnValueOnce(new Promise(resolve => { resolvePolicy = resolve; }));
+  await press('自建服务');
+
+  // While policy is pending on the new server, password input is shown (never both hidden)
+  expect(input('密码')).toBeDefined();
+  expect(input('验证码')).toBeUndefined();
+  type('邮箱', 'alice@example.com');
+  type('密码', 'secret');
+  await press('登录  →');
+  expect(loginMock).toHaveBeenCalledWith('alice@example.com', 'secret');
+  expect(xAlert).not.toHaveBeenCalledWith('提示', '请输入邮箱和验证码');
+
+  // Also stays in password login when policy rejects
+  policy.mockRejectedValueOnce(new Error('offline'));
+  await act(async () => resolvePolicy(noSmtpPolicy));
+  expect(input('密码')).toBeDefined();
+});
+
+it('disables registration and allows retrying when policy loading fails while keeping password login usable', async () => {
+  policy.mockRejectedValueOnce(new Error('offline'));
+  await mount();
+  expect(rendered()).toContain('无法读取服务设置');
+  expect(button('创建新账户').props.disabled).toBe(true);
+  expect(button('重试读取设置')).toBeDefined();
+
+  // Password login still works when policy failed
+  type('邮箱', 'alice@example.com');
+  type('密码', 'secret');
+  await press('登录  →');
+  expect(loginMock).toHaveBeenCalledWith('alice@example.com', 'secret');
+
+  // Retrying policy enables registration once loaded
+  policy.mockResolvedValueOnce(verifiedPolicy);
+  await press('重试读取设置');
+  expect(policy).toHaveBeenCalledTimes(2);
+  expect(button('创建新账户').props.disabled).toBe(false);
+});
+
+it('blocks registration submission while policy is pending or failed after switching servers in register mode', async () => {
+  savedServers([{ label: '自建服务', url: 'https://custom.example' }]);
+  await mount();
+  await press('创建新账户');
+  await press('使用自建服务');
+  await press('默认服务');
+  let rejectPolicy!: (err: Error) => void;
+  policy.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectPolicy = reject; }));
+  await press('自建服务');
+
+  // Policy still loading: code row defaults safely (or blocked), register button disabled, submit blocked
+  expect(button('注册  →').props.disabled).toBe(true);
+  type('邮箱', 'alice@example.com');
+  type('密码', 'secret');
+  type('确认密码', 'secret');
+  await press('注册  →');
+  expect(registerMock).not.toHaveBeenCalled();
+
+  await act(async () => rejectPolicy(new Error('offline')));
+  expect(button('注册  →').props.disabled).toBe(true);
+  expect(rendered()).toContain('无法读取服务设置');
+  await press('注册  →');
+  expect(registerMock).not.toHaveBeenCalled();
+});
+
 it('blocks registration after switching to a server that disallows it', async () => {
   savedServers([{ label: '自建服务', url: 'https://custom.example' }]);
   await mount();

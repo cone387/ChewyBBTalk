@@ -2,8 +2,8 @@ import { useHeaderHeight } from '@react-navigation/elements';
 import { UI } from '../theme/materials';
 import { getSession, isCurrentSession, onSessionChange } from '../services/session';
 import { removeAccountDrafts } from '../services/pendingMedia';
-import { useNavigation } from '@react-navigation/native';
-import React, { useState, useRef, useEffect } from 'react';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -53,6 +53,10 @@ export default function AccountSecurityScreen({ onLogout }: Props) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
+
+  useFocusEffect(useCallback(() => {
+    setUser(getSession().scope ? getCurrentUser() : null);
+  }, []));
 
   useEffect(() => {
     let active = true;

@@ -8,7 +8,17 @@ jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 20 }) }));
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ goBack: mockGoBack, dispatch: mockDispatch, navigate: mockNavigate }), usePreventRemove: jest.fn() }));
+jest.mock('@react-navigation/native', () => {
+  const state: any = { lastCb: null, cleanup: null };
+  return {
+    useNavigation: () => ({ goBack: mockGoBack, dispatch: mockDispatch, navigate: mockNavigate }),
+    usePreventRemove: jest.fn(),
+    useFocusEffect: jest.fn((cb: any) => {
+      if (state.lastCb !== cb) { state.lastCb = cb; state.cleanup?.(); state.cleanup = cb(); }
+    }),
+    __focusState: state,
+  };
+});
 jest.mock('../../src/theme/ThemeContext', () => ({ useTheme: () => ({ theme: require('../../src/theme/themes').THEMES[0] }) }));
 jest.mock('../../src/services/auth', () => ({ getCurrentUser: jest.fn(), updateCachedUser: jest.fn() }));
 jest.mock('../../src/services/api/userApi', () => ({ userApi: { updateProfile: jest.fn() } }));
@@ -58,7 +68,11 @@ beforeEach(() => {
   upload.mockReset().mockResolvedValue({ url: 'https://a/new-avatar.png' }); uploadFile.mockReset().mockResolvedValue({ url: 'https://a/new-avatar.png' });
   cache.mockReset().mockResolvedValue(undefined);
 });
-afterEach(() => { act(() => tree?.unmount()); tree = undefined; jest.restoreAllMocks(); });
+afterEach(() => {
+  const focusState = require('@react-navigation/native').__focusState;
+  focusState.cleanup?.(); focusState.lastCb = null; focusState.cleanup = null;
+  act(() => tree?.unmount()); tree = undefined; jest.restoreAllMocks();
+});
 it('loads the current profile with read-only email and disables saving unchanged fields', () => {
   mount();
   expect(field('显示名称').props.value).toBe('Alice');
@@ -74,6 +88,16 @@ it('navigates to AccountSecurity from the read-only email row', async () => {
   mount();
   await act(async () => field('更换邮箱').props.onPress());
   expect(mockNavigate).toHaveBeenCalledWith('AccountSecurity');
+});
+it('refreshes displayed email on screen focus after returning from AccountSecurity', () => {
+  mount();
+  expect(JSON.stringify(tree.toJSON())).toContain('alice@example.com');
+  (getCurrentUser as jest.Mock).mockReturnValue({ ...user, email: 'alice.new@example.com' });
+  const focusState = require('@react-navigation/native').__focusState;
+  act(() => { focusState.lastCb(); });
+  const text = JSON.stringify(tree.toJSON());
+  expect(text).toContain('alice.new@example.com');
+  expect(text).not.toContain('alice@example.com');
 });
 it('renders nothing when signed out', () => { (getCurrentUser as jest.Mock).mockReturnValue(null); mount(); expect(tree.toJSON()).toBeNull(); });
 it('uses empty optional fields and an email initial when the profile has no avatar or display_name', () => {

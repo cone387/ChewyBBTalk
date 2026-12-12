@@ -35,6 +35,8 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
   const navigation = useNavigation<any>();
   const [advanced, setAdvanced] = useState(false);
   const [policy, setPolicy] = useState<AuthPolicy | null>(null);
+  const [policyError, setPolicyError] = useState(false);
+  const [policyAttempt, setPolicyAttempt] = useState(0);
 
   const [isLogin, setIsLogin] = useState(true);
   const [loginMethod, setLoginMethod] = useState<LoginMethod>('password');
@@ -84,24 +86,29 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
   useEffect(() => {
     let active = true;
     setPolicy(null);
+    setPolicyError(false);
     publicAuthRequest('policy').then(raw => {
       if (!active || !aliveRef.current) return;
       const loaded = normalizeAuthPolicy(raw);
       setPolicy(loaded);
       if (!loaded.email_code_enabled) setLoginMethod('password');
-    }).catch(() => {});
+    }).catch(() => {
+      if (!active || !aliveRef.current) return;
+      setPolicyError(true);
+    });
     return () => { active = false; };
-  }, [selectedServer]);
+  }, [selectedServer, policyAttempt]);
 
   const registrationEnabled = policy ? policy.registration_enabled : null;
   const emailCodeEnabled = policy?.email_code_enabled === true;
-  const emailVerificationRequired = policy?.email_verification_required === true;
+  const activeLoginMethod: LoginMethod = emailCodeEnabled ? loginMethod : 'password';
+  const emailVerificationRequired = policy ? policy.email_verification_required : true;
   const passwordRecoveryEnabled = policy?.password_recovery_enabled === true;
   const strictUnconfigured = Boolean(policy && !policy.email_code_enabled && policy.email_verification_required);
 
-  const showCodeRow = (isLogin && emailCodeEnabled && loginMethod === 'code')
+  const showCodeRow = (isLogin && emailCodeEnabled && activeLoginMethod === 'code')
     || (!isLogin && emailCodeEnabled && emailVerificationRequired);
-  const showPasswordRow = !isLogin || loginMethod === 'password';
+  const showPasswordRow = !isLogin || activeLoginMethod === 'password';
 
   const saveServers = async (list: ServerItem[]) => {
     setServers(list);
@@ -111,6 +118,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
   const selectServer = async (url: string) => {
     selectedServerRef.current = url;
     setSelectedServer(url);
+    setLoginMethod('password');
     setCooldown(0);
     setCodeNotice('');
     await setApiBaseUrl(url);
@@ -190,13 +198,14 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
     const trimmedCode = code.trim();
 
     if (isLogin) {
-      if (loginMethod === 'password') {
+      if (activeLoginMethod === 'password') {
         if (!normalizedEmail || !password) { xAlert('提示', '请输入邮箱和密码'); return; }
       } else {
         if (!normalizedEmail || !trimmedCode) { xAlert('提示', '请输入邮箱和验证码'); return; }
       }
     } else {
       if (registrationEnabled === false) { xAlert('暂未开放注册', '当前服务暂未开放新用户注册，请联系服务提供方。'); return; }
+      if (!policy) { xAlert('提示', policyError ? '无法读取服务设置，请重试后再注册' : '正在读取服务设置，请稍候'); return; }
       if (strictUnconfigured) { xAlert('暂无法注册', '当前服务要求邮箱验证，但尚未配置邮件发送（SMTP），暂无法注册，请联系管理员。'); return; }
       if (!normalizedEmail || !password) { xAlert('提示', '请输入邮箱和密码'); return; }
       if (emailVerificationRequired && !trimmedCode) { xAlert('提示', '请输入邮箱验证码'); return; }
@@ -208,7 +217,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
     setLoading(true);
     try {
       const result = isLogin
-        ? (loginMethod === 'password'
+        ? (activeLoginMethod === 'password'
           ? await login(normalizedEmail, password)
           : await loginWithCode(normalizedEmail, trimmedCode))
         : await register({
@@ -259,22 +268,39 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
             <View style={[styles.segmented, { backgroundColor: c.surfaceSecondary }]}>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityState={{ selected: loginMethod === 'password' }}
+                accessibilityState={{ selected: activeLoginMethod === 'password' }}
                 disabled={loading}
                 onPress={() => switchLoginMethod('password')}
-                style={[styles.segmentBtn, loginMethod === 'password' && [styles.segmentBtnActive, { backgroundColor: c.cardBg }]]}
+                style={[styles.segmentBtn, activeLoginMethod === 'password' && [styles.segmentBtnActive, { backgroundColor: c.cardBg }]]}
               >
-                <Text style={[styles.segmentText, { color: loginMethod === 'password' ? c.text : c.textSecondary }]}>密码登录</Text>
+                <Text style={[styles.segmentText, { color: activeLoginMethod === 'password' ? c.text : c.textSecondary }]}>密码登录</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityState={{ selected: loginMethod === 'code' }}
+                accessibilityState={{ selected: activeLoginMethod === 'code' }}
                 disabled={loading}
                 onPress={() => switchLoginMethod('code')}
-                style={[styles.segmentBtn, loginMethod === 'code' && [styles.segmentBtnActive, { backgroundColor: c.cardBg }]]}
+                style={[styles.segmentBtn, activeLoginMethod === 'code' && [styles.segmentBtnActive, { backgroundColor: c.cardBg }]]}
               >
-                <Text style={[styles.segmentText, { color: loginMethod === 'code' ? c.text : c.textSecondary }]}>验证码登录</Text>
+                <Text style={[styles.segmentText, { color: activeLoginMethod === 'code' ? c.text : c.textSecondary }]}>验证码登录</Text>
               </TouchableOpacity>
+            </View>
+          )}
+
+          {!isLogin && !policy && (
+            <View style={[styles.noticeBox, { backgroundColor: c.borderLight, borderColor: c.border }]}>
+              <Text style={[styles.noticeText, { color: c.textSecondary }]}>
+                {policyError ? '无法读取服务设置，请检查服务地址或重试。' : '正在读取服务注册设置…'}
+              </Text>
+              {policyError && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => { setPolicyError(false); setPolicyAttempt(v => v + 1); }}
+                  style={{ marginTop: 6, minHeight: 36, justifyContent: 'center' }}
+                >
+                  <Text style={{ color: c.primary, fontSize: 13, fontWeight: '600' }}>重试读取设置</Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
 
@@ -416,9 +442,9 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
           <TouchableOpacity
             testID="login-submit"
             accessibilityRole="button"
-            style={[styles.submitBtn, { backgroundColor: c.primary }, (loading || (!isLogin && strictUnconfigured)) && { opacity: 0.6 }]}
+            style={[styles.submitBtn, { backgroundColor: c.primary }, (loading || (!isLogin && (!policy || strictUnconfigured))) && { opacity: 0.6 }]}
             onPress={handleSubmit}
-            disabled={loading || (!isLogin && strictUnconfigured)}
+            disabled={loading || (!isLogin && (!policy || strictUnconfigured))}
             activeOpacity={0.8}
           >
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitText}>{isLogin ? '登录  →' : '注册  →'}</Text>}
@@ -440,9 +466,21 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
 
           <View style={styles.divider}><View style={[styles.dividerLine, { backgroundColor: c.border }]} /><Text style={[styles.dividerText, { color: c.textTertiary }]}>{isLogin ? '新用户？' : '已有账户？'}</Text><View style={[styles.dividerLine, { backgroundColor: c.border }]} /></View>
 
-          <TouchableOpacity accessibilityRole="button" style={[styles.switchBtn, { borderColor: c.border }]} onPress={switchMode} disabled={loading || (isLogin && registrationEnabled === false)} activeOpacity={0.7}>
+          <TouchableOpacity accessibilityRole="button" style={[styles.switchBtn, { borderColor: c.border }, (loading || (isLogin && registrationEnabled !== true)) && { opacity: 0.6 }]} onPress={switchMode} disabled={loading || (isLogin && registrationEnabled !== true)} activeOpacity={0.7}>
             <Text style={[styles.switchText, { color: c.text }]}>{isLogin ? registrationEnabled === false ? '当前服务暂未开放注册' : '创建新账户' : '登录已有账户'}</Text>
           </TouchableOpacity>
+          {isLogin && policyError && (
+            <View style={{ marginTop: 12, alignItems: 'center' }}>
+              <Text style={{ color: c.textSecondary, fontSize: 12 }}>无法读取服务设置，已有账户可继续登录</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => { setPolicyError(false); setPolicyAttempt(v => v + 1); }}
+                style={{ minHeight: 36, justifyContent: 'center' }}
+              >
+                <Text style={{ color: c.primary, fontSize: 13, fontWeight: '600' }}>重试读取设置</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
         <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: advanced }} onPress={() => setAdvanced(!advanced)} style={{ minHeight: 48, justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: c.textSecondary }}>{advanced ? '收起服务设置' : selectedServer !== DEFAULT_URL ? `当前使用：${currentLabel} · 切换服务` : '使用自建服务'}</Text></TouchableOpacity>
         <Text style={[styles.footer, { color: c.textTertiary }]}>BBTalk - 记录生活的点滴</Text>

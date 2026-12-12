@@ -6,7 +6,16 @@ jest.mock('react-native', () => ({
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 20 }) }));
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: mockNavigate }) }));
+jest.mock('@react-navigation/native', () => {
+  const state: any = { lastCb: null, cleanup: null };
+  return {
+    useNavigation: () => ({ navigate: mockNavigate }),
+    useFocusEffect: jest.fn((cb: any) => {
+      if (state.lastCb !== cb) { state.lastCb = cb; state.cleanup?.(); state.cleanup = cb(); }
+    }),
+    __focusState: state,
+  };
+});
 jest.mock('../../src/theme/ThemeContext', () => ({ useTheme: () => ({ theme: require('../../src/theme/themes').THEMES[0] }) }));
 jest.mock('../../src/services/auth', () => ({ getCurrentUser: jest.fn(), logout: jest.fn(), updateCachedUser: jest.fn() }));
 jest.mock('../../src/services/passwordRecovery', () => ({ publicAuthRequest: jest.fn() }));
@@ -97,7 +106,12 @@ beforeEach(() => {
   (getCurrentUser as jest.Mock).mockReturnValue({ id: 1, username: 'u_alice', display_name: 'Alice', email: 'alice@example.com' });
   clearSession(); setSession('https://server.example', 'alice');
 });
-afterEach(() => { jest.useRealTimers(); act(() => tree?.unmount()); tree = undefined; });
+afterEach(() => {
+  jest.useRealTimers();
+  const focusState = require('@react-navigation/native').__focusState;
+  focusState.cleanup?.(); focusState.lastCb = null; focusState.cleanup = null;
+  act(() => tree?.unmount()); tree = undefined;
+});
 
 it('shows account email details and opens profile editing', async () => {
   await mount();
@@ -105,6 +119,15 @@ it('shows account email details and opens profile editing', async () => {
   expect(JSON.stringify(tree.toJSON())).not.toContain('u_alice');
   await press('编辑账号信息');
   expect(mockNavigate).toHaveBeenCalledWith('ProfileEdit');
+});
+
+it('refreshes display_name and email on screen focus after returning from ProfileEdit', async () => {
+  await mount();
+  expect(JSON.stringify(tree.toJSON())).toContain('Alice');
+  (getCurrentUser as jest.Mock).mockReturnValue({ id: 1, username: 'u_alice', display_name: 'Alice Renamed', email: 'alice@example.com' });
+  const focusState = require('@react-navigation/native').__focusState;
+  await act(async () => { focusState.lastCb(); });
+  expect(JSON.stringify(tree.toJSON())).toContain('Alice Renamed');
 });
 
 it('shows email directly without duplicate subtitle when display_name is missing', async () => {

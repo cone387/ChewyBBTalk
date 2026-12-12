@@ -1,12 +1,12 @@
 import { useHeaderHeight } from '@react-navigation/elements';
 import { UI } from '../theme/materials';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Platform, ScrollView, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation, usePreventRemove } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, usePreventRemove } from '@react-navigation/native';
 import { buildImageSource } from '../utils/imageSource';
 import { getCurrentUser, updateCachedUser } from '../services/auth';
 import { userApi } from '../services/api/userApi';
@@ -17,7 +17,7 @@ import { getSession, isCurrentSession, onSessionChange } from '../services/sessi
 
 export default function ProfileEditScreen() {
   const headerHeight = useHeaderHeight();
-  const currentUser = getCurrentUser();
+  const [currentUser, setCurrentUser] = useState(() => getCurrentUser());
   const session = getSession();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
@@ -36,10 +36,15 @@ export default function ProfileEditScreen() {
   const aliveRef = useRef(true);
   const [error, setError] = useState('');
 
+  useFocusEffect(useCallback(() => {
+    setCurrentUser(getSession().scope ? getCurrentUser() : null);
+  }, []));
+
   useEffect(() => {
     aliveRef.current = true;
     const unsubscribe = onSessionChange(() => {
       const user = getSession().scope ? getCurrentUser() : null;
+      setCurrentUser(user);
       setDisplayName(user?.display_name || '');
       setBio(user?.bio || '');
       setAvatarUrl(user?.avatar || null);
