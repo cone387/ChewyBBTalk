@@ -3,7 +3,7 @@ import logoUrl from '../../../resources/icon.png';
 
 export function LoginWindow() {
   const [apiUrl, setApiUrl] = useState('https://bbtalk.space');
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordMode, setPasswordMode] = useState(false);
   const [error, setError] = useState('');
@@ -39,7 +39,7 @@ export function LoginWindow() {
     setPending(mode); setError('');
     try {
       const result = mode === 'browser' ? await window.desktop.auth.browserLogin(apiUrl)
-        : await window.desktop.auth.login(username, password, apiUrl);
+        : await window.desktop.auth.login(email.trim(), password, apiUrl);
       if (result.ok) { setSuccess(true); setTimeout(() => window.desktop.login.hide(), 800); }
       else setError(result.error || '登录失败');
     } catch (e) { setError(e instanceof Error ? e.message : '登录失败'); }
@@ -59,11 +59,11 @@ export function LoginWindow() {
       </button>
       <p className="login-help">使用网页账号授权，登录后自动返回。</p>
       {pending === 'browser' && <button className="login-secondary" onClick={() => window.desktop.auth.cancelBrowserLogin()}>取消登录</button>}
-      <button className="login-secondary" disabled={!!pending} onClick={() => setPasswordMode(value => !value)}>{passwordMode ? '收起密码登录' : '使用账号密码（兼容旧服务器）'}</button>
+      <button className="login-secondary" disabled={!!pending} onClick={() => setPasswordMode(value => !value)}>{passwordMode ? '收起密码登录' : '使用邮箱密码登录'}</button>
       {passwordMode && <>
-        <input className="login-field" aria-label="用户名" placeholder="用户名" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" />
-        <input className="login-field" aria-label="密码" placeholder="密码" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && !pending) void signIn('password'); }} />
-        <button className="login-submit" disabled={!!pending || success || !username || !password} onClick={() => signIn('password')}>{pending === 'password' ? '登录中…' : '密码登录'}</button>
+        <input className="login-field" aria-label="邮箱" placeholder="邮箱" type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" />
+        <input className="login-field" aria-label="密码" placeholder="密码" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && !pending && email.trim() && password) void signIn('password'); }} />
+        <button className="login-submit" disabled={!!pending || success || !email.trim() || !password} onClick={() => signIn('password')}>{pending === 'password' ? '登录中…' : '密码登录'}</button>
       </>}
       {error && <div className="login-error" role="alert">{error}</div>}
       {success && <div className="login-success" role="status">登录成功</div>}

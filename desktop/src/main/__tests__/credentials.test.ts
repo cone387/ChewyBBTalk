@@ -15,13 +15,13 @@ vi.mock('../store', () => ({ store: {
 } }));
 beforeEach(() => {
   vi.resetModules(); vi.clearAllMocks(); state.encrypted = true; state.backend = 'dpapi'; state.hasBackendMethod = true;
-  state.auth = { apiUrl: 'https://server.test', userId: 'alice', username: 'Alice' };
+  state.auth = { apiUrl: 'https://server.test', userId: 'alice', email: 'alice@example.com', displayName: 'Alice' };
   state.decrypt.mockImplementation(value => value.toString().replace('encrypted:', ''));
 });
 it('saves only encrypted credentials while preserving account metadata', async () => {
   const vault = await import('../credentials'); vault.saveRefreshToken('test-refresh');
   expect(vault.persistentCredentialsAvailable()).toBe(true);
-  expect(state.auth).toMatchObject({ apiUrl: 'https://server.test', userId: 'alice', username: 'Alice' });
+  expect(state.auth).toMatchObject({ apiUrl: 'https://server.test', userId: 'alice', email: 'alice@example.com', displayName: 'Alice' });
   expect(state.auth.refreshToken).toBeUndefined();
   expect(state.auth.encryptedRefreshToken).toBe(Buffer.from('encrypted:test-refresh').toString('base64'));
   expect(state.encrypt).toHaveBeenCalledWith('test-refresh');

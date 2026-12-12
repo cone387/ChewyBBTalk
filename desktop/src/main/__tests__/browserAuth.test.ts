@@ -37,7 +37,13 @@ async function startLogin() {
 }
 
 it('opens a PKCE request, rejects foreign state and completes only the matching callback', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ access: 'access', refresh: 'refresh' }))));
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    access: 'access',
+    refresh: 'refresh',
+    email: 'alice@example.com',
+    display_name: 'Alice',
+    username: 'u_abc123',
+  }))));
   const { browserLogin } = await import('../browserAuth');
   const pending = browserLogin();
   await vi.waitFor(() => expect(state.url).not.toBe(''));
@@ -52,6 +58,11 @@ it('opens a PKCE request, rejects foreign state and completes only the matching 
   expect(createHash('sha256').update(body.code_verifier).digest('base64url')).toBe(authorization.searchParams.get('code_challenge'));
   expect(body.redirect_uri).toBe(redirect);
   expect(state.accepted).toHaveBeenCalledOnce();
+  expect(state.accepted).toHaveBeenCalledWith(
+    { access: 'access', refresh: 'refresh', email: 'alice@example.com', display_name: 'Alice' },
+    'https://server.test',
+    expect.any(Number),
+  );
   await expect(callback(redirect + '?' + query)).rejects.toThrow();
 });
 

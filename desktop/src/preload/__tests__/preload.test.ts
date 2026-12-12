@@ -77,7 +77,7 @@ it.each([
   ['auth:cancel-browser-login', () => (ipc.exposed['desktop'] as any).auth.cancelBrowserLogin(), []],
   ['auth:state', () => (ipc.exposed['desktop'] as any).auth.getState(), []],
   ['auth:restore', () => (ipc.exposed['desktop'] as any).auth.restore(), []],
-  ['auth:login', () => (ipc.exposed['desktop'] as any).auth.login('alice', 'pw', 'https://server.test'), ['alice', 'pw', 'https://server.test']],
+  ['auth:login', () => (ipc.exposed['desktop'] as any).auth.login('alice@example.com', 'pw', 'https://server.test'), ['alice@example.com', 'pw', 'https://server.test']],
   ['auth:logout', () => (ipc.exposed['desktop'] as any).auth.logout(), []],
   ['auth:get-access-token', () => (ipc.exposed['desktop'] as any).auth.getAccessToken(), []],
   ['auth:get-valid-access-token', () => (ipc.exposed['desktop'] as any).auth.getValidAccessToken(), []],

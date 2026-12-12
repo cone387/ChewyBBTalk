@@ -120,17 +120,28 @@ it('surfaces save failures without marking the form saved', async () => {
 });
 
 it('describes the account state and offers login or logout', async () => {
-  state.auth = { status: 'authenticated', username: 'alice' } as AuthState;
+  state.auth = { status: 'authenticated', email: 'alice@example.com', displayName: 'Alice', apiUrl: 'https://server.test', persistent: true };
   await mount();
   await navTo('账号');
   expect(q('.settings-dot.active')).toHaveLength(1);
-  expect(text('.settings-status-row span')).toContain('已登录 · alice');
+  expect(text('.settings-profile-name')).toBe('Alice');
+  expect(text('.settings-profile-email')).toBe('alice@example.com');
+  expect(text('.settings-status-row span')).toContain('已登录 · Alice');
   await act(() => dom.dispatch(q('.settings-danger-btn')[0], { type: 'click' }));
   expect(state.logout).toHaveBeenCalledTimes(1);
   expect(q('.settings-danger-btn')).toHaveLength(0);
   expect(text('.settings-save-btn')).toBe('去登录');
   await act(() => dom.dispatch(q('.settings-save-btn')[0], { type: 'click' }));
   expect(desktop.login.show).toHaveBeenCalledTimes(1);
+});
+
+it('falls back to email when displayName is empty without duplicating the email subtitle', async () => {
+  state.auth = { status: 'authenticated', email: 'alice@example.com', displayName: '', apiUrl: 'https://server.test', persistent: true };
+  await mount();
+  await navTo('账号');
+  expect(text('.settings-profile-name')).toBe('alice@example.com');
+  expect(q('.settings-profile-email')).toHaveLength(0);
+  expect(text('.settings-status-row span')).toContain('已登录 · alice@example.com');
 });
 
 it.each([
@@ -145,7 +156,7 @@ it.each([
 });
 
 it('warns when the session is not persistent', async () => {
-  state.auth = { status: 'authenticated', username: 'bob', persistent: false } as AuthState;
+  state.auth = { status: 'authenticated', email: 'bob@example.com', displayName: 'Bob', apiUrl: 'https://server.test', persistent: false };
   await mount();
   await navTo('账号');
   expect(text('[role=status].settings-help')).toContain('安全存储不可用');
@@ -156,8 +167,10 @@ it('reacts to auth state changes pushed by the main process', async () => {
   await mount();
   await navTo('账号');
   expect(text('.settings-status-row span')).toContain('未登录');
-  await act(() => state.authListeners.forEach(cb => cb({ status: 'authenticated', username: 'carol' } as AuthState)));
-  expect(text('.settings-status-row span')).toContain('已登录 · carol');
+  await act(() => state.authListeners.forEach(cb => cb({ status: 'authenticated', email: 'carol@example.com', displayName: 'Carol', apiUrl: 'https://server.test', persistent: true })));
+  expect(text('.settings-profile-name')).toBe('Carol');
+  expect(text('.settings-profile-email')).toBe('carol@example.com');
+  expect(text('.settings-status-row span')).toContain('已登录 · Carol');
 });
 
 it('lists stored logs newest-first and clears them', async () => {

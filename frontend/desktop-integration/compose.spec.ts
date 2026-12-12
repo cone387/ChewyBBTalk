@@ -39,12 +39,13 @@ test('real Electron restart, lost response retry and wake account isolation', as
   })
   await new Promise<void>(resolve => proxy.listen(0, '127.0.0.1', resolve))
   const apiUrl = `http://127.0.0.1:${(proxy.address() as { port: number }).port}`
-  const username = `desktop_${Date.now()}`
-  const register = await request.post(backend + '/api/v1/bbtalk/auth/register', { data: { username, password } })
+  const suffix = Date.now()
+  const email = `desktop_${suffix}@example.com`
+  const register = await request.post(backend + '/api/v1/bbtalk/auth/register', { data: { email, password } })
   expect(register.status()).toBe(201)
   const owner = await register.json()
-  const otherName = username + '_other'
-  expect((await request.post(backend + '/api/v1/bbtalk/auth/register', { data: { username: otherName, password } })).status()).toBe(201)
+  const otherEmail = `desktop_${suffix}_other@example.com`
+  expect((await request.post(backend + '/api/v1/bbtalk/auth/register', { data: { email: otherEmail, password } })).status()).toBe(201)
   const launch = async () => {
     application = await electron.launch({ executablePath, args: [resolve('../desktop/out/main/integration.js'), '--no-sandbox'],
       env: { ...process.env, CHEWY_INTEGRATION_USER_DATA: profile } })
@@ -63,7 +64,7 @@ test('real Electron restart, lost response retry and wake account isolation', as
   }
   try {
     let page = await launch()
-    await login(page, username)
+    await login(page, email)
     await page.getByPlaceholder('你要BB什么？').fill('桌面原始内容 #桌面标签 ')
     await page.getByRole('button', { name: /^发布/ }).click()
     await expect(page.locator('.submission-recovery').getByRole('status')).toContainText('有一份发布结果待核对')
@@ -77,7 +78,7 @@ test('real Electron restart, lost response retry and wake account isolation', as
     if (!persistent) {
       // Hosts without a secure credential store intentionally require a new login.
       await expect(page.locator('.session-notice')).toContainText('登录后继续记录')
-      await login(page, username)
+      await login(page, email)
     }
     await expect(page.locator('.submission-recovery').getByRole('status')).toContainText('有一份发布结果待核对')
     await expect(page.getByRole('button', { name: '重试原提交' })).toBeInViewport({ ratio: 1 })
@@ -95,10 +96,10 @@ test('real Electron restart, lost response retry and wake account isolation', as
     expect(savedRecords.items[0].tags.map((tag: any) => tag.name)).toEqual(['桌面标签'])
     await application!.close(); application = undefined
     page = await launch()
-    if (!persistent) await login(page, username)
+    if (!persistent) await login(page, email)
     await expect(page.getByPlaceholder('你要BB什么？')).toHaveValue('后来输入的新草稿')
     const ownerSnapshot = await page.evaluate(() => (window as any).desktop.compose.submissionSnapshot())
-    await login(page, otherName)
+    await login(page, otherEmail)
     await expect(page.getByPlaceholder('你要BB什么？')).toHaveValue('')
     await expect(page.locator('.submission-recovery').getByRole('status')).toHaveCount(0)
     const stale = await page.evaluate(async previous => {
@@ -106,7 +107,7 @@ test('real Electron restart, lost response retry and wake account isolation', as
       catch { return 'rejected' }
     }, ownerSnapshot)
     expect(stale).toBe('rejected')
-    await login(page, username)
+    await login(page, email)
     await expect(page.getByPlaceholder('你要BB什么？')).toHaveValue('后来输入的新草稿')
     hideReceipt = false
     await page.evaluate(() => window.dispatchEvent(new Event('online')))

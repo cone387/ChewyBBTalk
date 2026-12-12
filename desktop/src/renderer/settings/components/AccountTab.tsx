@@ -17,17 +17,19 @@ export function AccountTab({
   onLogin,
   onOpenWeb,
 }: AccountTabProps) {
+  const accountLabel = loggedIn ? (authState?.displayName || authState?.email || '') : '';
+  const accountEmail = loggedIn ? (authState?.email || '') : '';
   const statusLabel =
     authState?.status === 'offline'
       ? '离线 · 会话已保留'
       : authState?.status === 'restoring'
         ? '恢复登录中…'
         : loggedIn
-          ? `已登录 · ${authState?.username || ''}`
+          ? `已登录 · ${accountLabel}`
           : '未登录';
 
-  const avatarChar = loggedIn && authState?.username
-    ? authState.username.slice(0, 1).toUpperCase()
+  const avatarChar = accountLabel
+    ? accountLabel.slice(0, 1).toUpperCase()
     : '';
 
   const targetUrl = apiUrl || 'https://bbtalk.space';
@@ -55,6 +57,11 @@ export function AccountTab({
                 <span className={`settings-dot ${loggedIn ? 'active' : ''}`} />
                 <span className="settings-account-status-text">{statusLabel}</span>
               </div>
+              {accountEmail && accountEmail !== accountLabel && (
+                <div className="settings-account-email" title={accountEmail}>
+                  {accountEmail}
+                </div>
+              )}
               <div className="settings-account-server" title={targetUrl}>
                 {targetUrl}
               </div>

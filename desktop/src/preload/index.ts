@@ -95,8 +95,8 @@ const api: DesktopApi = {
       ipcRenderer.on('auth:state-changed', listener);
       return () => { ipcRenderer.off('auth:state-changed', listener); };
     },
-    login: (username: string, password: string, apiUrl?: string) =>
-      ipcRenderer.invoke('auth:login', username, password, apiUrl),
+    login: (email: string, password: string, apiUrl?: string) =>
+      ipcRenderer.invoke('auth:login', email, password, apiUrl),
     logout: () => ipcRenderer.invoke('auth:logout'),
     getAccessToken: () => ipcRenderer.invoke('auth:get-access-token'),
     getValidAccessToken: () => ipcRenderer.invoke('auth:get-valid-access-token'),

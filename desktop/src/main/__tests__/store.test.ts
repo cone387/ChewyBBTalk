@@ -55,7 +55,7 @@ it('creates the store with the app name and schema defaults', async () => {
   expect(state.FakeStore.lastOptions).toMatchObject({ name: 'chewybbtalk' });
   const defaults = (state.FakeStore.lastOptions as any).defaults;
   expect(defaults).toMatchObject({
-    auth: { apiUrl: 'https://bbtalk.space', username: '' },
+    auth: { apiUrl: 'https://bbtalk.space', email: '', displayName: '' },
     ball: { position: null, snappedEdge: null, size: 56, hideOnFullscreen: true },
     general: { autoStart: false, notifyOnPublish: true },
     compose: { draft: '', visibility: 'private', lastSize: null, outbox: [] },
