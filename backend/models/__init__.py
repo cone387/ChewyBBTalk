@@ -269,17 +269,6 @@ class DesktopAuthorization(Base):
     consumed: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
-class PasswordRecovery(Base):
-    __tablename__ = 'cb_password_recovery'
-    __table_args__ = (CheckConstraint('credential_version >= 0', name='credential_version'),)
-    id: Mapped[int] = mapped_column(ID, primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey('cb_users.id', ondelete='CASCADE'), unique=True)
-    code_hash: Mapped[str] = mapped_column(String(64))
-    email: Mapped[str] = mapped_column(String(254))
-    credential_version: Mapped[int] = mapped_column(Integer)
-    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
-
-
 class EmailCode(Base):
     __tablename__ = 'cb_email_codes'
     __table_args__ = (

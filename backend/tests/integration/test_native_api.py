@@ -26,18 +26,19 @@ class FastAPIContractTests(TestCase):
         self.addCleanup(self.directory.cleanup)
         self.config = Settings(data_dir=Path(self.directory.name), media_root=Path(self.directory.name)/'media',
             database_url='sqlite:///' + (Path(self.directory.name)/'db.sqlite3').as_posix(),
-            secret_key='native-tests-only-not-a-production-key', registration_enabled=True,
-            login_rate='', registration_rate='', refresh_rate='')
+            secret_key='native-tests-only-not-for-production', registration_enabled=True,
+            email_code_enabled=False, email_verification_required=False, recovery_enabled=False,
+            email_code_rate='', login_rate='', registration_rate='', refresh_rate='')
         self.app = create_app(self.config)
         self.addCleanup(self.app.state.engine.dispose)
         upgrade(self.app.state.engine)
         with self.app.state.sessions() as db:
-            self.user = create_user(db, 'asgi-owner', 'long-password-for-tests')
+            self.user = create_user(db, 'asgi-owner@example.com', 'long-password-for-tests', username='asgi-owner')
             db.commit()
         self.client = TestClient(self.app)
         self.addCleanup(self.client.close)
         response = self.client.post(BASE + 'auth/token', json={
-            'username': 'asgi-owner', 'password': 'long-password-for-tests',
+            'email': 'asgi-owner@example.com', 'password': 'long-password-for-tests',
         })
         self.assertEqual(response.status_code, 200, response.text)
         self.tokens = response.json()
@@ -52,7 +53,7 @@ class FastAPIContractTests(TestCase):
         self.assertEqual(response.headers['cache-control'], 'no-store')
 
     def test_token_rotation_and_blacklist(self):
-        self.assertEqual(self.client.get(BASE + 'user/me').json()['username'], 'asgi-owner')
+        self.assertEqual(self.client.get(BASE + 'user/me').json()['email'], 'asgi-owner@example.com')
         refresh = self.client.post(BASE + 'auth/token/refresh', json={'refresh': self.tokens['refresh']})
         self.assertEqual(refresh.status_code, 200, refresh.text)
         self.assertEqual(self.client.post(BASE + 'auth/token/refresh', json={'refresh': self.tokens['refresh']}).status_code, 401)
@@ -83,7 +84,7 @@ class FastAPIContractTests(TestCase):
         self.assertEqual(changed.status_code, 200, changed.text)
         self.assertEqual(self.client.patch((path).rstrip('/'), json={'content': 'stale'}, headers={'If-Match': record['update_time']}).status_code, 409)
         with TestClient(self.app) as other:
-            tokens = other.post(BASE + 'auth/register', json={'username': 'other-account', 'password': 'other-password'}).json()
+            tokens = other.post(BASE + 'auth/register', json={'email': 'other-account@example.com', 'password': 'other-password'}).json()
             other.headers['Authorization'] = 'Bearer ' + tokens['access']
             self.assertEqual(other.get((path).rstrip('/')).status_code, 404)
             self.assertEqual(other.get((BASE).rstrip('/')).json()['total'], 0)
@@ -91,7 +92,7 @@ class FastAPIContractTests(TestCase):
 
     def test_session_cookie_and_csrf(self):
         with TestClient(self.app) as browser:
-            response = browser.post(BASE + 'auth/login', json={'username': 'asgi-owner', 'password': 'long-password-for-tests'})
+            response = browser.post(BASE + 'auth/login', json={'email': 'asgi-owner@example.com', 'password': 'long-password-for-tests'})
             self.assertEqual(response.status_code, 200)
             self.assertIn('cb_session', browser.cookies)
             self.assertIn('cb_csrf', browser.cookies)

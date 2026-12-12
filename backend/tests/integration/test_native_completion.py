@@ -100,7 +100,7 @@ def test_authentication_consumes_injected_credentials(client, app):
     finally:
         app.dependency_overrides.clear()
     login = client.post(
-        BASE + '/auth/login', json={'username': 'owner', 'password': 'test-password-2026'}
+        BASE + '/auth/login', json={'email': 'owner@example.com', 'password': 'test-password-2026'}
     )
     assert login.status_code == 200
     session_key = client.cookies['cb_session']
@@ -124,7 +124,7 @@ def test_empty_explicit_bearer_does_not_fall_back_to_cookie(client):
     client.headers.pop('authorization')
     assert (
         client.post(
-            BASE + '/auth/login', json={'username': 'owner', 'password': 'test-password-2026'}
+            BASE + '/auth/login', json={'email': 'owner@example.com', 'password': 'test-password-2026'}
         ).status_code
         == 200
     )
@@ -257,7 +257,7 @@ def test_failed_submission_without_winning_receipt_rolls_back(client, app, monke
     from models import SubmissionReceipt, User
 
     def duplicate_user(db, user, attachments):
-        db.add(User(username=user.username))
+        db.add(User(username=user.username, email='duplicate-check@example.com'))
         db.flush()  # Actual database uniqueness failure, not a mocked exception.
 
     monkeypatch.setattr('api.routes.records.validate_attachments', duplicate_user)

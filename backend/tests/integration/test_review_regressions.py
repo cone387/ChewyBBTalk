@@ -35,7 +35,7 @@ def test_repair_stamped_database_without_sessions(tmp_path):
             )
             connection.execute(text("INSERT INTO alembic_version VALUES ('0001_native_backend')"))
         with app.state.sessions() as session:
-            user = User(username='owner')
+            user = User(username='owner', email='owner@example.com')
             session.add(user)
             session.flush()
             owner_id = user.id
@@ -48,7 +48,7 @@ def test_repair_stamped_database_without_sessions(tmp_path):
             login = client.post(
                 BASE + 'auth/login',
                 json={
-                    'username': 'owner',
+                    'email': 'owner@example.com',
                     'password': 'test-password-2026',
                 },
             )

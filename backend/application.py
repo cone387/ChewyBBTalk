@@ -10,7 +10,6 @@ from api.middleware import install_middleware
 from api.router import install_routes
 from core.config import Settings
 from database.session import database
-from services.accounts import send_recovery_email
 from services.email_codes import send_email
 from services.security import Limiter
 
@@ -36,7 +35,6 @@ def create_app(settings=None):
     app.state.settings, app.state.engine, app.state.sessions = settings, engine, sessions
     app.state.limiter = Limiter()
     app.state.send_email = send_email
-    app.state.send_recovery_email = send_recovery_email
     install_exception_handlers(app)
     install_middleware(app, settings)
     install_routes(app)

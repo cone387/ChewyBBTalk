@@ -5,7 +5,7 @@ from sqladmin.authentication import AuthenticationBackend
 from starlette.concurrency import run_in_threadpool
 
 from models import Attachment, BBTalk, Comment, StorageConfig, Tag, User
-from services.security import password_user
+from services.security import password_user_by_email
 
 
 def install_admin(app):
@@ -20,7 +20,9 @@ def install_admin(app):
 
             def authenticate():
                 with app.state.sessions() as db:
-                    user = password_user(db, form.get('username', ''), form.get('password', ''))
+                    user = password_user_by_email(
+                        db, form.get('username', ''), form.get('password', '')
+                    )
                     if not user or not (user.is_staff or user.is_superuser):
                         return None
                     db.commit()
@@ -70,7 +72,6 @@ def install_admin(app):
         column_list = [User.id, User.username, User.email, User.is_active, User.is_staff]
         column_searchable_list = [User.username, User.email]
         form_columns = [
-            User.email,
             User.display_name,
             User.bio,
             User.is_active,

@@ -100,12 +100,14 @@ def render_verification_email(purpose: str, code: str) -> tuple[str, str]:
 
 def send_email(to_email: str, subject: str, body: str) -> None:
     """Deliver a plain-text email via configured SMTP settings."""
+    host = os.getenv('EMAIL_HOST', '').strip()
+    if not host:
+        raise ValueError('SMTP host is not configured')
     message = EmailMessage()
     message['Subject'] = subject
     message['From'] = os.getenv('DEFAULT_FROM_EMAIL') or 'noreply@example.invalid'
     message['To'] = to_email
     message.set_content(body)
-    host = os.getenv('EMAIL_HOST', '').strip()
     port = int(os.getenv('EMAIL_PORT') or '587')
     use_ssl = boolean('EMAIL_USE_SSL')
     use_tls = boolean('EMAIL_USE_TLS', True)

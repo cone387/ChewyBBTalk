@@ -6,12 +6,24 @@ from schemas.base import Input
 
 
 class LoginInput(Input):
-    username: str = Field(default='', max_length=150)
+    email: str = Field(default='', max_length=254)
     password: str = Field(default='', max_length=4096)
 
 
-class RegisterInput(LoginInput):
+class EmailCodeSendInput(Input):
     email: str = Field(default='', max_length=254)
+    purpose: Literal['register', 'login', 'reset_password']
+
+
+class EmailCodeLoginInput(Input):
+    email: str = Field(default='', max_length=254)
+    code: str = Field(default='', max_length=16)
+
+
+class RegisterInput(Input):
+    email: str = Field(default='', max_length=254)
+    password: str = Field(default='', max_length=4096)
+    code: str = Field(default='', max_length=16)
     display_name: str = Field(default='', max_length=150)
 
 
@@ -24,15 +36,21 @@ class PasswordInput(Input):
     old_password: str = ''
 
 
-class RecoveryInput(Input):
-    username: str = Field(min_length=1, max_length=150)
-    email: str = Field(min_length=3, max_length=254)
+class PasswordResetInput(Input):
+    email: str = Field(default='', max_length=254)
+    code: str = Field(default='', max_length=16)
+    new_password: str = Field(default='', max_length=4096)
 
 
-class RecoveryConfirm(Input):
-    username: str = Field(min_length=1, max_length=150)
-    code: str = Field(min_length=32, max_length=32)
-    new_password: str = Field(min_length=8, max_length=128)
+class ChangeEmailSendCodeInput(Input):
+    new_email: str = Field(default='', max_length=254)
+    password: str = Field(default='', max_length=4096)
+
+
+class ChangeEmailConfirmInput(Input):
+    new_email: str = Field(default='', max_length=254)
+    code: str = Field(default='', max_length=16)
+    password: str = Field(default='', max_length=4096)
 
 
 class DeleteAccountInput(Input):
