@@ -247,7 +247,7 @@ export function SettingsWindow() {
     : authState?.status === 'restoring'
       ? '恢复登录中…'
       : loggedIn
-        ? `已登录 · ${accountLabel}`
+        ? (accountLabel ? `已登录 · ${accountLabel}` : '已登录')
         : '未登录';
 
   const avatarInitial = (accountLabel || 'B').slice(0, 1).toUpperCase();
@@ -435,7 +435,7 @@ export function SettingsWindow() {
                   <div className="settings-card settings-profile-card">
                     <div className={`settings-avatar ${loggedIn ? 'active' : ''}`}>{avatarInitial}</div>
                     <div className="settings-profile-info">
-                      <div className="settings-profile-name">{accountLabel || '未登录账号'}</div>
+                      <div className="settings-profile-name">{accountLabel || (loggedIn ? '已登录账号' : '未登录账号')}</div>
                       {accountEmail && accountEmail !== accountLabel && (
                         <div className="settings-profile-email" title={accountEmail}>{accountEmail}</div>
                       )}

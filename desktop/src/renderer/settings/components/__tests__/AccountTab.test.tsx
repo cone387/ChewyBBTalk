@@ -71,3 +71,16 @@ it('falls back to email without duplicating subtitle when displayName matches em
   expect(q('.settings-account-email')).toHaveLength(0);
   expect(text('.settings-avatar')).toBe('B');
 });
+
+it('renders 已登录 without a trailing separator when authenticated with empty email and displayName', async () => {
+  await renderTab({
+    status: 'authenticated',
+    email: '',
+    displayName: '',
+    apiUrl: 'https://server.test',
+    persistent: true,
+  }, true);
+
+  expect(text('.settings-account-status-text')).toBe('已登录');
+  expect(q('.settings-account-email')).toHaveLength(0);
+});

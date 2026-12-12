@@ -52,6 +52,8 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
   const [codeNotice, setCodeNotice] = useState('');
   const loadingRef = useRef(false);
   const sendingCodeRef = useRef(false);
+  const sendCodeTokenRef = useRef(0);
+  const submitTokenRef = useRef(0);
   const aliveRef = useRef(true);
 
   // 服务器选择
@@ -117,6 +119,12 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
 
   const selectServer = async (url: string) => {
     selectedServerRef.current = url;
+    sendCodeTokenRef.current += 1;
+    submitTokenRef.current += 1;
+    sendingCodeRef.current = false;
+    loadingRef.current = false;
+    setSendingCode(false);
+    setLoading(false);
     setSelectedServer(url);
     setLoginMethod('password');
     setCooldown(0);
@@ -144,6 +152,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
   };
 
   const switchMode = () => {
+    if (loadingRef.current || sendingCodeRef.current) return;
     setIsLogin(prev => !prev);
     setLoginMethod('password');
     setShowPassword(false);
@@ -154,6 +163,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
   };
 
   const switchLoginMethod = (next: LoginMethod) => {
+    if (loadingRef.current || sendingCodeRef.current) return;
     setLoginMethod(next);
     setShowPassword(false);
     setCode('');
@@ -166,13 +176,14 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) { xAlert('提示', '请输入邮箱'); return; }
     const requestServer = selectedServerRef.current;
+    const requestToken = ++sendCodeTokenRef.current;
     const purpose = isLogin ? 'login' : 'register';
     sendingCodeRef.current = true;
     setSendingCode(true);
     setCodeNotice('');
     try {
       const result = await sendEmailCode(normalizedEmail, purpose);
-      if (!aliveRef.current || selectedServerRef.current !== requestServer) return;
+      if (!aliveRef.current || selectedServerRef.current !== requestServer || sendCodeTokenRef.current !== requestToken) return;
       if (result.success) {
         setCooldown(result.cooldownSeconds || 60);
         setCodeNotice(result.message || '验证码已发送，请查收邮件');
@@ -181,11 +192,11 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
         xAlert('发送失败', result.error || '验证码发送失败');
       }
     } catch {
-      if (aliveRef.current && selectedServerRef.current === requestServer) {
+      if (aliveRef.current && selectedServerRef.current === requestServer && sendCodeTokenRef.current === requestToken) {
         xAlert('错误', '网络错误，请稍后重试');
       }
     } finally {
-      if (aliveRef.current) {
+      if (aliveRef.current && sendCodeTokenRef.current === requestToken) {
         sendingCodeRef.current = false;
         setSendingCode(false);
       }
@@ -193,7 +204,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
   };
 
   const handleSubmit = async () => {
-    if (loadingRef.current) return;
+    if (loadingRef.current || sendingCodeRef.current) return;
     const normalizedEmail = email.trim().toLowerCase();
     const trimmedCode = code.trim();
 
@@ -213,6 +224,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
     }
 
     const requestServer = selectedServerRef.current;
+    const requestToken = ++submitTokenRef.current;
     loadingRef.current = true;
     setLoading(true);
     try {
@@ -226,15 +238,15 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
           ...(emailVerificationRequired ? { code: trimmedCode } : {}),
           display_name: displayName.trim() || undefined,
         });
-      if (!aliveRef.current || selectedServerRef.current !== requestServer) return;
+      if (!aliveRef.current || selectedServerRef.current !== requestServer || submitTokenRef.current !== requestToken) return;
       if (result.success) onLoginSuccess();
       else xAlert(isLogin ? '登录失败' : '注册失败', result.error || '请重试');
     } catch {
-      if (aliveRef.current && selectedServerRef.current === requestServer) {
+      if (aliveRef.current && selectedServerRef.current === requestServer && submitTokenRef.current === requestToken) {
         xAlert('错误', '网络错误，请稍后重试');
       }
     } finally {
-      if (aliveRef.current) {
+      if (aliveRef.current && submitTokenRef.current === requestToken) {
         loadingRef.current = false;
         setLoading(false);
       }
@@ -257,7 +269,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
           {advanced && <>
           {/* 服务器选择下拉 */}
           <Text style={[styles.label, { color: c.text }]}>服务地址</Text>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="选择服务" style={[styles.serverSelector, { borderColor: c.border, backgroundColor: c.borderLight }]} onPress={() => setShowServerPicker(true)} activeOpacity={0.7}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="选择服务" style={[styles.serverSelector, { borderColor: c.border, backgroundColor: c.borderLight }, (loading || sendingCode) && { opacity: 0.6 }]} onPress={() => setShowServerPicker(true)} disabled={loading || sendingCode} activeOpacity={0.7}>
             <Ionicons name="server-outline" size={16} color={c.textTertiary} />
             <Text style={[styles.serverText, { color: c.text }]} numberOfLines={1}>{currentLabel}</Text>
             <Ionicons name="chevron-down" size={16} color={c.textTertiary} />
@@ -269,18 +281,18 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityState={{ selected: activeLoginMethod === 'password' }}
-                disabled={loading}
+                disabled={loading || sendingCode}
                 onPress={() => switchLoginMethod('password')}
-                style={[styles.segmentBtn, activeLoginMethod === 'password' && [styles.segmentBtnActive, { backgroundColor: c.cardBg }]]}
+                style={[styles.segmentBtn, activeLoginMethod === 'password' && [styles.segmentBtnActive, { backgroundColor: c.cardBg }], (loading || sendingCode) && { opacity: 0.6 }]}
               >
                 <Text style={[styles.segmentText, { color: activeLoginMethod === 'password' ? c.text : c.textSecondary }]}>密码登录</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityState={{ selected: activeLoginMethod === 'code' }}
-                disabled={loading}
+                disabled={loading || sendingCode}
                 onPress={() => switchLoginMethod('code')}
-                style={[styles.segmentBtn, activeLoginMethod === 'code' && [styles.segmentBtnActive, { backgroundColor: c.cardBg }]]}
+                style={[styles.segmentBtn, activeLoginMethod === 'code' && [styles.segmentBtnActive, { backgroundColor: c.cardBg }], (loading || sendingCode) && { opacity: 0.6 }]}
               >
                 <Text style={[styles.segmentText, { color: activeLoginMethod === 'code' ? c.text : c.textSecondary }]}>验证码登录</Text>
               </TouchableOpacity>
@@ -442,16 +454,21 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
           <TouchableOpacity
             testID="login-submit"
             accessibilityRole="button"
-            style={[styles.submitBtn, { backgroundColor: c.primary }, (loading || (!isLogin && (!policy || strictUnconfigured))) && { opacity: 0.6 }]}
+            style={[styles.submitBtn, { backgroundColor: c.primary }, (loading || sendingCode || (!isLogin && (!policy || strictUnconfigured))) && { opacity: 0.6 }]}
             onPress={handleSubmit}
-            disabled={loading || (!isLogin && (!policy || strictUnconfigured))}
+            disabled={loading || sendingCode || (!isLogin && (!policy || strictUnconfigured))}
             activeOpacity={0.8}
           >
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitText}>{isLogin ? '登录  →' : '注册  →'}</Text>}
           </TouchableOpacity>
 
           {isLogin && emailCodeEnabled && passwordRecoveryEnabled && (
-            <TouchableOpacity accessibilityRole="button" onPress={() => navigation.navigate('PasswordRecovery')} style={{ minHeight: 44, justifyContent: 'center', alignItems: 'flex-end' }}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              disabled={loading || sendingCode}
+              onPress={() => { if (!loadingRef.current && !sendingCodeRef.current) navigation.navigate('PasswordRecovery'); }}
+              style={[{ minHeight: 44, justifyContent: 'center', alignItems: 'flex-end' }, (loading || sendingCode) && { opacity: 0.5 }]}
+            >
               <Text style={{ color: c.primary }}>忘记密码？</Text>
             </TouchableOpacity>
           )}
@@ -466,7 +483,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
 
           <View style={styles.divider}><View style={[styles.dividerLine, { backgroundColor: c.border }]} /><Text style={[styles.dividerText, { color: c.textTertiary }]}>{isLogin ? '新用户？' : '已有账户？'}</Text><View style={[styles.dividerLine, { backgroundColor: c.border }]} /></View>
 
-          <TouchableOpacity accessibilityRole="button" style={[styles.switchBtn, { borderColor: c.border }, (loading || (isLogin && registrationEnabled !== true)) && { opacity: 0.6 }]} onPress={switchMode} disabled={loading || (isLogin && registrationEnabled !== true)} activeOpacity={0.7}>
+          <TouchableOpacity accessibilityRole="button" style={[styles.switchBtn, { borderColor: c.border }, (loading || sendingCode || (isLogin && registrationEnabled !== true)) && { opacity: 0.6 }]} onPress={switchMode} disabled={loading || sendingCode || (isLogin && registrationEnabled !== true)} activeOpacity={0.7}>
             <Text style={[styles.switchText, { color: c.text }]}>{isLogin ? registrationEnabled === false ? '当前服务暂未开放注册' : '创建新账户' : '登录已有账户'}</Text>
           </TouchableOpacity>
           {isLogin && policyError && (

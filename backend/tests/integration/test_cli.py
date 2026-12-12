@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from cli import commands as cli
 from models import BBTalk, Comment, Identity, StorageConfig, Tag, User
-from services.security import verify_password
+from services.security import create_user, verify_password
 
 
 def test_initialization_is_idempotent_and_demo_opt_in(app,monkeypatch,capsys):
@@ -134,3 +134,26 @@ def test_installed_entrypoints_forward_arguments(monkeypatch):
     with patch('pytest.main',return_value=0) as run:
         with pytest.raises(SystemExit) as result: cli.test()
         assert result.value.code==0 and run.call_args.args[0]==['tests','--example']
+
+
+def test_initialize_empty_admin_email_falls_back_to_default(app, monkeypatch):
+    monkeypatch.setenv('CREATE_DEMO_USER', 'false')
+    monkeypatch.setenv('ADMIN_EMAIL', '')
+    monkeypatch.setenv('ADMIN_PASSWORD', 'provided-password')
+    with app.state.sessions() as db:
+        cli.initialize(db, app.state.settings)
+        admin = db.scalar(select(User).where(User.email == 'admin@example.com'))
+        assert admin is not None and admin.is_staff and admin.is_superuser
+
+
+def test_initialize_empty_admin_email_skips_when_superuser_exists(app, monkeypatch, capsys):
+    monkeypatch.setenv('CREATE_DEMO_USER', 'false')
+    monkeypatch.setenv('ADMIN_EMAIL', '')
+    with app.state.sessions() as db:
+        create_user(db, 'existing-super@example.com', 'super-secret-123', is_staff=True, is_superuser=True)
+        db.commit()
+        cli.initialize(db, app.state.settings)
+        monkeypatch.setenv('ADMIN_EMAIL', '   ')
+        cli.initialize(db, app.state.settings)
+        assert db.scalar(select(User).where(User.email == 'admin@example.com')) is None
+    assert '管理员已存在，保留现有凭据' in capsys.readouterr().out

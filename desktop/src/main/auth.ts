@@ -110,6 +110,27 @@ export async function refreshAccessToken(): Promise<boolean> {
   refreshPromise = pending;
   return pending;
 }
+async function hydrateIdentity(apiUrl: string, token: string, current: () => boolean): Promise<void> {
+  try {
+    const res = await fetch(`${apiUrl}/api/v1/bbtalk/user/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok || !current()) return;
+    const profile = await res.json().catch(() => null);
+    if (!profile || !current() || store.get('auth.email')) return;
+    const email = typeof profile.email === 'string' ? profile.email.trim() : '';
+    const displayName = typeof profile.display_name === 'string' ? profile.display_name.trim() : '';
+    if (!email && !displayName) return;
+    if (email) store.set('auth.email', email);
+    const resolvedDisplayName = displayName || store.get('auth.displayName') || email;
+    if (resolvedDisplayName) store.set('auth.displayName', resolvedDisplayName);
+    notify('authenticated');
+  } catch {
+    // Best-effort hydration: never fail token refresh or clear auth state.
+  }
+}
+
 async function doRefresh(): Promise<boolean> {
   const token = readRefreshToken();
   if (!token) { notify('signed-out'); return false; }
@@ -131,6 +152,10 @@ async function doRefresh(): Promise<boolean> {
     const data = await res.json();
     if (!current()) return false;
     acceptTokens({ ...data, refresh: data.refresh || token }, apiUrl, generation);
+    if (!store.get('auth.email')) {
+      await hydrateIdentity(apiUrl, data.access, current);
+      if (!current()) return false;
+    }
     return true;
   } catch {
     if (current()) { schedule(30_000); notify('offline'); }

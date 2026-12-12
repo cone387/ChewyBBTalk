@@ -144,6 +144,15 @@ it('falls back to email when displayName is empty without duplicating the email 
   expect(text('.settings-status-row span')).toContain('已登录 · alice@example.com');
 });
 
+it('renders generic authenticated labels when email and displayName are both empty', async () => {
+  state.auth = { status: 'authenticated', email: '', displayName: '', apiUrl: 'https://server.test', persistent: true };
+  await mount();
+  await navTo('账号');
+  expect(text('.settings-profile-name')).toBe('已登录账号');
+  expect(q('.settings-profile-email')).toHaveLength(0);
+  expect(q('.settings-status-row span')[1].textContent).toBe('已登录');
+});
+
 it.each([
   ['offline', '离线 · 会话已保留'],
   ['restoring', '恢复登录中…'],

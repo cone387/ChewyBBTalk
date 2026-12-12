@@ -25,7 +25,7 @@ export function AccountTab({
       : authState?.status === 'restoring'
         ? '恢复登录中…'
         : loggedIn
-          ? `已登录 · ${accountLabel}`
+          ? (accountLabel ? `已登录 · ${accountLabel}` : '已登录')
           : '未登录';
 
   const avatarChar = accountLabel

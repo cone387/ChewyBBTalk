@@ -81,7 +81,7 @@ def initial_credential(settings, email):
 
 
 def initialize(db, settings):
-    admin_email = validate_email(os.getenv('ADMIN_EMAIL', 'admin@example.com'))
+    admin_email = validate_email((os.getenv('ADMIN_EMAIL') or '').strip() or 'admin@example.com')
     existing_admin = db.scalar(
         select(User).where((User.email == admin_email) | (User.is_superuser.is_(True))).limit(1)
     )

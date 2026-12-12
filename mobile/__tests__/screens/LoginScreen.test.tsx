@@ -506,3 +506,83 @@ it('cancelling the add-server form restores the list and the backdrop closes the
   await act(async () => picker().findAllByType('TouchableOpacity')[0].props.onPress());
   expect(picker().props.visible).toBe(false);
 });
+
+it('disables mode, method, server, recovery, and submit controls while sendEmailCode is pending and blocks concurrent submit', async () => {
+  savedServers([{ label: '自建服务', url: 'https://custom.example' }]);
+  let resolveSend!: (value: any) => void;
+  sendEmailCodeMock.mockReturnValueOnce(new Promise<any>(resolve => { resolveSend = resolve; }));
+
+  await mount();
+  await press('使用自建服务');
+  await press('验证码登录');
+  type('邮箱', 'alice@example.com');
+
+  await act(async () => { void button('获取验证码').props.onPress(); });
+
+  expect(button('发送中...').props.disabled).toBe(true);
+  expect(button('选择服务').props.disabled).toBe(true);
+  expect(button('密码登录').props.disabled).toBe(true);
+  expect(button('验证码登录').props.disabled).toBe(true);
+  expect(button('登录  →').props.disabled).toBe(true);
+  expect(button('忘记密码？').props.disabled).toBe(true);
+  expect(button('创建新账户').props.disabled).toBe(true);
+
+  await act(async () => {
+    void button('登录  →').props.onPress();
+    button('创建新账户').props.onPress();
+    button('密码登录').props.onPress();
+    button('忘记密码？').props.onPress();
+  });
+  expect(loginWithCodeMock).not.toHaveBeenCalled();
+  expect(loginMock).not.toHaveBeenCalled();
+  expect(registerMock).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
+  expect(input('验证码')).toBeDefined();
+
+  await act(async () => resolveSend({ success: true, cooldownSeconds: 60, message: '验证码已发送，请查收邮件' }));
+
+  expect(button('选择服务').props.disabled).toBe(false);
+  expect(button('密码登录').props.disabled).toBe(false);
+  expect(button('验证码登录').props.disabled).toBe(false);
+  expect(button('登录  →').props.disabled).toBe(false);
+  expect(button('忘记密码？').props.disabled).toBe(false);
+  expect(button('创建新账户').props.disabled).toBe(false);
+  expect(button('60s 后重试').props.disabled).toBe(true);
+});
+
+it('scopes in-flight sendEmailCode completion on server switch without cross-bleeding cooldown or stale locks', async () => {
+  savedServers([{ label: '自建服务', url: 'https://custom.example' }]);
+  let resolveOld!: (value: any) => void;
+  let resolveNew!: (value: any) => void;
+  sendEmailCodeMock
+    .mockReturnValueOnce(new Promise<any>(resolve => { resolveOld = resolve; }))
+    .mockReturnValueOnce(new Promise<any>(resolve => { resolveNew = resolve; }));
+
+  await mount();
+  await press('使用自建服务');
+  await press('验证码登录');
+  type('邮箱', 'alice@example.com');
+
+  await act(async () => { void button('获取验证码').props.onPress(); });
+  expect(button('发送中...')).toBeDefined();
+
+  // Simulate switching to the custom server before the first sendEmailCode resolves.
+  await act(async () => serverRowsWithUrl('https://custom.example')[0].props.onPress());
+  expect(mockConfig.base).toBe('https://custom.example');
+  expect(button('选择服务').props.disabled).toBe(false);
+
+  // Switch to code login on the new server and send a new verification code.
+  await press('验证码登录');
+  expect(button('获取验证码').props.disabled).toBe(false);
+  await act(async () => { void button('获取验证码').props.onPress(); });
+  expect(button('发送中...')).toBeDefined();
+
+  // Stale completion from the previous server must neither bleed cooldown/notice nor unlock the active request.
+  await act(async () => resolveOld({ success: true, cooldownSeconds: 60, message: 'old server notice' }));
+  expect(rendered()).not.toContain('old server notice');
+  expect(button('发送中...').props.disabled).toBe(true);
+
+  await act(async () => resolveNew({ success: true, cooldownSeconds: 45, message: 'new server notice' }));
+  expect(rendered()).toContain('new server notice');
+  expect(button('45s 后重试').props.disabled).toBe(true);
+});

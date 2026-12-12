@@ -341,4 +341,110 @@ describe('desktop auth state machine', () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(auth.getAuthState().status).toBe('signed-out');
   });
+
+  it('hydrates empty auth.email and auth.displayName from /user/me during refresh for upgraded sessions', async () => {
+    const refreshedAccess = token();
+    storeState['auth.userId'] = '42';
+    storeState['auth.email'] = '';
+    storeState['auth.displayName'] = '';
+    storeState.auth = {
+      apiUrl: 'https://example.test',
+      userId: '42',
+      email: '',
+      displayName: '',
+      encryptedRefreshToken: 'encrypted:r1',
+    };
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access: refreshedAccess, refresh: 'r2' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 42, email: 'upgraded@example.com', display_name: 'Upgraded User' }), { status: 200 })));
+
+    const auth = await import('../auth');
+    const events: Array<{ status: string; email: string; displayName: string }> = [];
+    auth.authEvents.on('change', (state) => {
+      events.push({ status: state.status, email: state.email, displayName: state.displayName });
+    });
+
+    expect(await auth.refreshAccessToken()).toBe(true);
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
+    const [meUrl, meInit] = vi.mocked(fetch).mock.calls[1];
+    expect(meUrl).toBe('https://example.test/api/v1/bbtalk/user/me');
+    expect((meInit?.headers as Record<string, string>).Authorization).toBe(`Bearer ${refreshedAccess}`);
+    expect(auth.getAuthState()).toEqual({
+      status: 'authenticated',
+      email: 'upgraded@example.com',
+      displayName: 'Upgraded User',
+      apiUrl: 'https://example.test',
+      persistent: true,
+    });
+    expect(events[events.length - 1]).toEqual({
+      status: 'authenticated',
+      email: 'upgraded@example.com',
+      displayName: 'Upgraded User',
+    });
+  });
+
+  it('keeps the refreshed session authenticated when /user/me hydration fails', async () => {
+    const refreshedAccess = token();
+    storeState['auth.userId'] = '42';
+    storeState['auth.email'] = '';
+    storeState['auth.displayName'] = '';
+    storeState.auth = {
+      apiUrl: 'https://example.test',
+      userId: '42',
+      email: '',
+      displayName: '',
+      encryptedRefreshToken: 'encrypted:r1',
+    };
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access: refreshedAccess, refresh: 'r2' }), { status: 200 }))
+      .mockRejectedValueOnce(new Error('user me unreachable'))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access: refreshedAccess, refresh: 'r3' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response('server error', { status: 500 })));
+
+    const auth = await import('../auth');
+    expect(await auth.refreshAccessToken()).toBe(true);
+    expect(auth.isLoggedIn()).toBe(true);
+    expect(auth.getAccessToken()).toBe(refreshedAccess);
+    expect(auth.getAuthState().status).toBe('authenticated');
+    expect((storeState.auth as any).encryptedRefreshToken).toBeTruthy();
+
+    expect(await auth.refreshAccessToken()).toBe(true);
+    expect(auth.isLoggedIn()).toBe(true);
+    expect(auth.getAuthState().status).toBe('authenticated');
+  });
+
+  it('ignores a delayed /user/me hydration response after logout', async () => {
+    const refreshedAccess = token();
+    storeState['auth.userId'] = '42';
+    storeState['auth.email'] = '';
+    storeState['auth.displayName'] = '';
+    storeState.auth = {
+      apiUrl: 'https://example.test',
+      userId: '42',
+      email: '',
+      displayName: '',
+      encryptedRefreshToken: 'encrypted:r1',
+    };
+    let resolveMe!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access: refreshedAccess, refresh: 'r2' }), { status: 200 }))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveMe = resolve; }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'ok' }), { status: 200 })));
+
+    const auth = await import('../auth');
+    const pending = auth.refreshAccessToken();
+    await vi.waitFor(() => expect(resolveMe).toBeTypeOf('function'));
+    auth.logout();
+    resolveMe(new Response(JSON.stringify({ id: 42, email: 'late@example.com', display_name: 'Late' }), { status: 200 }));
+
+    expect(await pending).toBe(false);
+    expect(auth.getAccessToken()).toBeNull();
+    expect(auth.getAuthState()).toEqual({
+      status: 'signed-out',
+      email: '',
+      displayName: '',
+      apiUrl: 'https://example.test',
+      persistent: true,
+    });
+  });
 });
