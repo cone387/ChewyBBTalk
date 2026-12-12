@@ -26,7 +26,7 @@ test('account settings persist profile and require the new password after changi
   await page.getByLabel('当前密码', { exact: true }).fill('review-regression-2026')
   await page.getByRole('button', { name: '修改密码并退出登录' }).click()
   await expect(page).toHaveURL(/\/login$/)
-  await page.getByPlaceholder('请输入用户名').fill(me.username)
+  await page.getByPlaceholder('请输入邮箱').fill(me.email)
   await page.getByPlaceholder('请输入密码').fill('review-regression-2026')
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByRole('alert')).toBeVisible()
@@ -36,13 +36,13 @@ test('account settings persist profile and require the new password after changi
 })
 
 async function account(page: Page) {
-  const username = `review_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+  const email = `review_${Date.now()}_${Math.random().toString(36).slice(2, 8)}@example.com`
   const password = 'review-regression-2026'
-  const response = await page.request.post('/api/v1/bbtalk/auth/register', { data: { username, password } })
+  const response = await page.request.post('/api/v1/bbtalk/auth/register', { data: { email, password } })
   expect(response.status()).toBe(201)
   const session = await response.json()
   await page.goto('/login')
-  await page.getByPlaceholder('请输入用户名').fill(username)
+  await page.getByPlaceholder('请输入邮箱').fill(email)
   await page.getByPlaceholder('请输入密码').fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByLabel('记录内容')).toBeEnabled()

@@ -3,13 +3,13 @@ import { test, expect, type Page } from '@playwright/test'
 const password = 'e2e-only-records-2026'
 
 async function prepareUser(page: Page) {
-  const username = `e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
-  const response = await page.request.post('/api/v1/bbtalk/auth/register', { data: { username, password } })
+  const email = `e2e_${Date.now()}_${Math.random().toString(36).slice(2, 8)}@example.com`
+  const response = await page.request.post('/api/v1/bbtalk/auth/register', { data: { email, password } })
   expect(response.status()).toBe(201)
   await page.goto('/login')
-  await page.getByPlaceholder('请输入用户名').fill(username)
+  await page.getByPlaceholder('请输入邮箱').fill(email)
   await page.getByPlaceholder('请输入密码').fill(password)
-  return username
+  return email
 }
 
 async function login(page: Page) {
@@ -28,7 +28,7 @@ test('wrong password gives feedback and allows retry', async ({ page }) => {
   await prepareUser(page)
   await page.getByPlaceholder('请输入密码').fill('wrong-password')
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page.getByText(/用户名或密码错误/).first()).toBeVisible()
+  await expect(page.getByText(/邮箱或密码错误/).first()).toBeVisible()
   await expect(page).toHaveURL(/\/login$/)
   await page.getByPlaceholder('请输入密码').fill(password)
   await login(page)
@@ -105,7 +105,9 @@ test('a second deletion does not cancel or hide the undo state for the latest re
 
 
 test('closed registration keeps existing login available', async ({ page }) => {
-  await page.route('**/auth/policy', route => route.fulfill({ json: { registration_enabled: false } }))
+  await page.route('**/auth/policy', route => route.fulfill({
+    json: { registration_enabled: false, email_code_enabled: false, email_verification_required: false, password_recovery_enabled: false },
+  }))
   await prepareUser(page)
   await expect(page.getByText('当前服务未开放注册，请联系管理员')).toBeVisible()
   await expect(page.getByRole('button', { name: '创建新账户' })).toHaveCount(0)
@@ -116,7 +118,7 @@ test('registration policy failure can be retried and throttling preserves creden
   let policyFails = true
   await page.route('**/auth/policy', route => policyFails
     ? route.fulfill({ status: 503, json: { error: 'unavailable' } })
-    : route.fulfill({ json: { registration_enabled: true } }))
+    : route.fulfill({ json: { registration_enabled: true, email_code_enabled: false, email_verification_required: false, password_recovery_enabled: false } }))
   await page.goto('/login')
   await expect(page.getByText('无法读取注册设置，已有账户可继续登录。')).toBeVisible()
   policyFails = false
@@ -126,11 +128,11 @@ test('registration policy failure can be retried and throttling preserves creden
   await page.getByRole('button', { name: '登录已有账户' }).click()
   await page.route('**/auth/token', route => route.fulfill({ status: 429,
     headers: { 'Retry-After': '42' }, json: { code: 'rate_limited', error: '请求过于频繁，请 42 秒后重试', retry_after: 42 } }))
-  await page.getByPlaceholder('请输入用户名').fill('existing-account')
+  await page.getByPlaceholder('请输入邮箱').fill('existing-account@example.com')
   await page.getByPlaceholder('请输入密码').fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByText('请求过于频繁，请 42 秒后重试')).toBeVisible()
-  await expect(page.getByPlaceholder('请输入用户名')).toHaveValue('existing-account')
+  await expect(page.getByPlaceholder('请输入邮箱')).toHaveValue('existing-account@example.com')
   await expect(page.getByPlaceholder('请输入密码')).toHaveValue(password)
 })
 

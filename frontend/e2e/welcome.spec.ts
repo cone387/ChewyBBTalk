@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 
 test('personal welcome setup, rotation, preview, lock and disable', async ({ page }, info) => {
   const response = await page.request.post('/api/v1/bbtalk/auth/register', { data: {
-    username: `welcome_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    email: `welcome_${Date.now()}_${Math.random().toString(36).slice(2, 7)}@example.com`,
     password: 'welcome-page-regression-2026',
   } })
   expect(response.status()).toBe(201)
@@ -85,7 +85,7 @@ test('personal welcome setup, rotation, preview, lock and disable', async ({ pag
 
 test('unavailable welcome selection does not block records', async ({ page }) => {
   const response = await page.request.post('/api/v1/bbtalk/auth/register', { data: {
-    username: `welcome_offline_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    email: `welcome_offline_${Date.now()}_${Math.random().toString(36).slice(2, 7)}@example.com`,
     password: 'welcome-page-regression-2026',
   } })
   const session = await response.json()

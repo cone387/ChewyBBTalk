@@ -13,7 +13,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.stubGlobal('fetch', fetchMock)
   vi.mocked(getAccessToken).mockReturnValue('access')
-  vi.mocked(getCurrentUser).mockReturnValue({ id: 1, username: 'alice' })
+  vi.mocked(getCurrentUser).mockReturnValue({ id: 1, username: 'u_alice', email: 'alice@example.com' })
   vi.mocked(refreshAccessToken).mockResolvedValue(true)
   fetchMock.mockResolvedValue(response())
   vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -152,7 +152,7 @@ describe('API requests', () => {
 
   it('does not refresh failed login requests', async () => {
     fetchMock.mockResolvedValue(response(401))
-    await expect(apiClient.post('/auth/token/')).rejects.toThrow('用户名或密码错误')
+    await expect(apiClient.post('/auth/token/')).rejects.toThrow('邮箱或密码错误')
     expect(refreshAccessToken).not.toHaveBeenCalled()
   })
 
@@ -198,9 +198,9 @@ describe('API requests', () => {
     expect(refreshAccessToken).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['error', 'message'])('preserves server %s and conflict metadata', async (field) => {
-    fetchMock.mockResolvedValue(response(409, { [field]: 'changed remotely', code: 'conflict', current: { revision: 2 } }))
-    await expect(apiClient.patch('/items/', {})).rejects.toMatchObject({ message: 'changed remotely', status: 409, code: 'conflict', current: { revision: 2 } })
+  it.each(['error', 'message'])('preserves server %s, retryAfter and conflict metadata', async (field) => {
+    fetchMock.mockResolvedValue(response(409, { [field]: 'changed remotely', code: 'conflict', current: { revision: 2 }, retry_after: 42 }))
+    await expect(apiClient.patch('/items/', {})).rejects.toMatchObject({ message: 'changed remotely', status: 409, code: 'conflict', current: { revision: 2 }, retryAfter: 42 })
   })
 
   it('falls back to HTTP status when the error body is not JSON', async () => {
@@ -211,7 +211,7 @@ describe('API requests', () => {
   })
 
   it.each(['response', 'body', 'refresh', 'download'])('rejects stale account data at the %s boundary', async (boundary) => {
-    const switchUser = () => vi.mocked(getCurrentUser).mockReturnValue({ id: 2, username: 'bob' })
+    const switchUser = () => vi.mocked(getCurrentUser).mockReturnValue({ id: 2, username: 'u_bob', email: 'bob@example.com' })
     if (boundary === 'response') fetchMock.mockImplementation(async () => { switchUser(); return response() })
     if (boundary === 'body' || boundary === 'download') {
       const res = response()

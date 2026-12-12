@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
+  // Keep unit tests independent of local .env files (including legacy frontend/.env).
+  envDir: './tests',
   test: {
     environment: 'jsdom', include: ['tests/**/*.test.{ts,tsx}'], restoreMocks: true,
     coverage: {

@@ -32,16 +32,21 @@ export default function SettingsPage() {
     <SettingsLayout title="设置" description="管理账户、隐私和数据。" active="/settings" backTo="/" backLabel="返回记录">
       {feedback.feedback}
       <div className="settings-body">
-        {currentUser && <section aria-label="当前账户" className="app-surface mb-7 flex items-center gap-4 p-5 sm:p-6">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-50 font-semibold text-blue-700">
-            {currentUser.avatar ? <img src={currentUser.avatar} alt={currentUser.display_name || currentUser.username} className="h-full w-full object-cover" />
-              : <span className="text-xl">{(currentUser.display_name || currentUser.username).charAt(0).toUpperCase()}</span>}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="break-words text-base font-semibold">{currentUser.display_name || currentUser.username}</p>
-            <p className="mt-1 break-all text-sm text-gray-500">{currentUser.email || `@${currentUser.username}`}</p>
-          </div>
-        </section>}
+        {currentUser && (() => {
+          const accountLabel = currentUser.display_name || currentUser.email || '账户';
+          return <section aria-label="当前账户" className="app-surface mb-7 flex items-center gap-4 p-5 sm:p-6">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-50 font-semibold text-blue-700">
+              {currentUser.avatar ? <img src={currentUser.avatar} alt={accountLabel} className="h-full w-full object-cover" />
+                : <span className="text-xl">{accountLabel.charAt(0).toUpperCase()}</span>}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-base font-semibold">{accountLabel}</p>
+              {currentUser.display_name && currentUser.email && (
+                <p className="mt-1 break-all text-sm text-gray-500">{currentUser.email}</p>
+              )}
+            </div>
+          </section>;
+        })()}
         <section aria-labelledby="settings-title">
           <h2 id="settings-title" className="mb-3 px-1 text-sm font-medium text-gray-500">偏好与数据</h2>
           <div className="grid gap-3 lg:grid-cols-2">

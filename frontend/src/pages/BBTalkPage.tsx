@@ -469,12 +469,12 @@ export default function BBTalkPage({ isPublic = false }: BBTalkPageProps) {
           </section>
             </div>
             <div className="classic-feed-account">
-              {!isPublic ? <button type="button" onClick={() => navigate('/settings')} aria-label="账户与设置" title={currentUser?.display_name || currentUser?.username}
+              {!isPublic ? <button type="button" onClick={() => navigate('/settings')} aria-label="账户与设置" title={currentUser?.display_name || currentUser?.email}
                 className="flex min-h-11 w-full items-center gap-3 rounded-lg text-left">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-blue-100 text-blue-700">
-                  {currentUser?.avatar ? <img src={currentUser.avatar} alt="" className="h-full w-full object-cover" /> : (currentUser?.display_name || currentUser?.username || 'B').slice(0, 1)}
+                  {currentUser?.avatar ? <img src={currentUser.avatar} alt="" className="h-full w-full object-cover" /> : (currentUser?.display_name || currentUser?.email || 'B').slice(0, 1)}
                 </span>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-gray-900">{currentUser?.display_name || currentUser?.username || '账户'}</span><span className="block truncate text-xs text-gray-500">@{currentUser?.username}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-gray-900">{currentUser?.display_name || currentUser?.email || '账户'}</span>{currentUser?.email && <span className="block truncate text-xs text-gray-500">{currentUser.email}</span>}</span>
                 <span className="text-sm text-gray-500">设置</span>
               </button> : <button type="button" onClick={handleLogin} className="min-h-11 w-full text-sm text-blue-700">登录</button>}
             </div>

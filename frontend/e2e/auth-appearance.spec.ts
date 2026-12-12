@@ -12,9 +12,9 @@ test('login and registration remain usable at short heights and with keyboard na
   await page.screenshot({ path: info.outputPath('login.png'), fullPage: true })
 
   await page.getByRole('button', { name: '登录', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('请输入用户名和密码')
-  await expect(page.getByLabel('用户名', { exact: true })).toBeFocused()
-  await page.keyboard.type('keyboard-user')
+  await expect(page.getByRole('alert')).toContainText('请输入邮箱和密码')
+  await expect(page.getByLabel('邮箱', { exact: true })).toBeFocused()
+  await page.keyboard.type('keyboard-user@example.com')
   await page.keyboard.press('Tab')
   await expect(page.getByLabel('密码', { exact: true })).toBeFocused()
   await page.screenshot({ path: info.outputPath('login-error-focus.png'), fullPage: true })
@@ -22,7 +22,7 @@ test('login and registration remain usable at short heights and with keyboard na
   await page.getByRole('button', { name: '创建新账户' }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByLabel('密码', { exact: true })).toHaveAttribute('autocomplete', 'new-password')
-  await page.getByLabel('用户名', { exact: true }).fill('')
+  await page.getByLabel('邮箱', { exact: true }).fill('')
   await page.screenshot({ path: info.outputPath('registration.png'), fullPage: true })
   await page.setViewportSize({ width: 375, height: 440 })
   await page.getByRole('button', { name: '注册', exact: true }).scrollIntoViewIfNeeded()
@@ -33,14 +33,14 @@ test('login and registration remain usable at short heights and with keyboard na
 })
 
 test('settings uses the same surfaces and preserves navigation and logout confirmation', async ({ page }, info) => {
-  const username = `design_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+  const email = `design_${Date.now()}_${Math.random().toString(36).slice(2, 7)}@example.com`
   const password = 'appearance-review-2026'
   expect((await page.request.post('/api/v1/bbtalk/auth/register', {
-    data: { username, password, display_name: '小满', email: 'xiaoman@example.com' },
+    data: { email, password, display_name: '小满' },
   })).status()).toBe(201)
   await page.goto('/login')
   const loginBackground = await page.locator('.app-page').evaluate(el => getComputedStyle(el).backgroundColor)
-  await page.getByLabel('用户名', { exact: true }).fill(username)
+  await page.getByLabel('邮箱', { exact: true }).fill(email)
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByLabel('记录内容')).toBeVisible()

@@ -16,11 +16,18 @@ import type { User as _User } from '../types';
 
 export interface UserInfo {
   id: number;
-  username: string;
-  email?: string;
+  username?: string;
+  email: string;
   display_name?: string;
   avatar?: string;
   bio?: string;
+}
+
+export interface AuthPolicy {
+  registration_enabled: boolean;
+  email_code_enabled: boolean;
+  email_verification_required: boolean;
+  password_recovery_enabled: boolean;
 }
 
 interface LoginResponse {
@@ -30,9 +37,9 @@ interface LoginResponse {
 }
 
 interface RegisterRequest {
-  username: string;
+  email: string;
   password: string;
-  email?: string;
+  code?: string;
   display_name?: string;
 }
 
@@ -52,12 +59,24 @@ function getApiBaseUrl(): string {
   return getPublicSetting('VITE_API_BASE_URL') || '';
 }
 
-export async function getAuthPolicy(signal?: AbortSignal): Promise<{ registration_enabled: boolean }> {
+export async function getAuthPolicy(signal?: AbortSignal): Promise<AuthPolicy> {
   const response = await fetch(`${getApiBaseUrl()}/api/v1/bbtalk/auth/policy`, { signal, cache: 'no-store' });
   if (!response.ok) throw new Error('无法读取注册设置');
   const policy = await response.json();
   if (typeof policy.registration_enabled !== 'boolean') throw new Error('注册设置格式错误');
-  return policy;
+  const emailCodeEnabled = typeof policy.email_code_enabled === 'boolean' ? policy.email_code_enabled : false;
+  const emailVerificationRequired = typeof policy.email_verification_required === 'boolean'
+    ? policy.email_verification_required
+    : emailCodeEnabled;
+  const passwordRecoveryEnabled = typeof policy.password_recovery_enabled === 'boolean'
+    ? policy.password_recovery_enabled
+    : emailCodeEnabled;
+  return {
+    registration_enabled: policy.registration_enabled,
+    email_code_enabled: emailCodeEnabled,
+    email_verification_required: emailVerificationRequired,
+    password_recovery_enabled: passwordRecoveryEnabled,
+  };
 }
 
 /**
@@ -246,60 +265,128 @@ function scheduleRefreshRetry(): void {
   }, 30_000);
 }
 
-/**
- * 用户登录
- */
-export async function login(username: string, password: string): Promise<{ success: boolean; error?: string }> {
+async function authenticateWith(
+  endpoint: string,
+  payload: unknown,
+  fallbackError: string,
+  logLabel: string
+): Promise<{ success: boolean; error?: string }> {
   try {
-    const response = await fetch(`${getApiBaseUrl()}/api/v1/bbtalk/auth/token`, {
+    const response = await fetch(`${getApiBaseUrl()}${endpoint}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify(payload),
     });
-    
+
     if (response.ok) {
       const data: LoginResponse = await response.json();
       storeAuth(data);
-      console.log('[Auth] 登录成功');
+      console.log(`[Auth] ${logLabel}成功`);
       return { success: true };
-    } else {
-      // 增加 JSON 解析错误处理
-      const errorData = await response.json().catch(() => ({ error: `请求失败: ${response.status}` }));
-      return { success: false, error: apiErrorMessage(errorData, '登录失败') };
     }
+    const errorData = await response.json().catch(() => ({ error: `${fallbackError}: ${response.status}` }));
+    return { success: false, error: apiErrorMessage(errorData, fallbackError) };
   } catch (error) {
-    console.error('[Auth] 登录错误:', error);
+    console.error(`[Auth] ${logLabel}错误:`, error);
     return { success: false, error: '网络错误，请稍后重试' };
   }
+}
+
+/**
+ * 发送邮箱验证码
+ */
+export async function sendEmailCode(
+  email: string,
+  purpose: 'register' | 'login' | 'reset_password'
+): Promise<{ success: boolean; message?: string; cooldownSeconds?: number; retryAfter?: number; error?: string }> {
+  try {
+    const response = await fetch(`${getApiBaseUrl()}/api/v1/bbtalk/auth/email-code/send`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email, purpose }),
+    });
+
+    if (response.ok) {
+      const data = await response.json().catch(() => ({}));
+      const cooldownSeconds = typeof data.cooldown_seconds === 'number' && data.cooldown_seconds > 0
+        ? data.cooldown_seconds
+        : 60;
+      return {
+        success: true,
+        message: typeof data.message === 'string' ? data.message : '验证码已发送，请查收邮件',
+        cooldownSeconds,
+      };
+    }
+
+    const errorData = await response.json().catch(() => ({ error: `请求失败: ${response.status}` }));
+    const retryAfter = typeof errorData.retry_after === 'number' && errorData.retry_after > 0
+      ? errorData.retry_after
+      : undefined;
+    return {
+      success: false,
+      error: apiErrorMessage(errorData, response.status === 429 ? '请求过于频繁，请稍后重试' : '验证码发送失败'),
+      retryAfter,
+    };
+  } catch (error) {
+    console.error('[Auth] 发送验证码错误:', error);
+    return { success: false, error: '网络错误，请稍后重试' };
+  }
+}
+
+/**
+ * 邮箱 + 密码登录
+ */
+export async function login(email: string, password: string): Promise<{ success: boolean; error?: string }> {
+  return authenticateWith('/api/v1/bbtalk/auth/token', { email, password }, '登录失败', '登录');
+}
+
+/**
+ * 邮箱 + 验证码登录
+ */
+export async function loginWithCode(email: string, code: string): Promise<{ success: boolean; error?: string }> {
+  return authenticateWith('/api/v1/bbtalk/auth/token/code', { email, code }, '登录失败', '验证码登录');
 }
 
 /**
  * 用户注册
  */
 export async function register(data: RegisterRequest): Promise<{ success: boolean; error?: string }> {
+  return authenticateWith('/api/v1/bbtalk/auth/register', data, '注册失败', '注册');
+}
+
+/**
+ * 通过邮箱验证码重置密码
+ */
+export async function resetPassword(data: {
+  email: string;
+  code: string;
+  new_password: string;
+}): Promise<{ success: boolean; message?: string; error?: string }> {
   try {
-    const response = await fetch(`${getApiBaseUrl()}/api/v1/bbtalk/auth/register`, {
+    const response = await fetch(`${getApiBaseUrl()}/api/v1/bbtalk/auth/password/reset`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(data),
     });
-    
+
     if (response.ok) {
-      const responseData: LoginResponse = await response.json();
-      storeAuth(responseData);
-      console.log('[Auth] 注册成功');
-      return { success: true };
-    } else {
-      // 增加 JSON 解析错误处理
-      const errorData = await response.json().catch(() => ({ error: `注册失败: ${response.status}` }));
-      return { success: false, error: apiErrorMessage(errorData, '注册失败') };
+      const responseData = await response.json().catch(() => ({}));
+      return {
+        success: true,
+        message: typeof responseData.message === 'string' ? responseData.message : '密码已重置，请使用新密码登录',
+      };
     }
+
+    const errorData = await response.json().catch(() => ({ error: `重置失败: ${response.status}` }));
+    return { success: false, error: apiErrorMessage(errorData, '重置密码失败') };
   } catch (error) {
-    console.error('[Auth] 注册错误:', error);
+    console.error('[Auth] 重置密码错误:', error);
     return { success: false, error: '网络错误，请稍后重试' };
   }
 }
@@ -542,6 +629,9 @@ export async function verifyPassword(password: string): Promise<{ success: boole
     if (!user) {
       return { success: false, error: '用户未登录' };
     }
+    if (!user.email) {
+      return { success: false, error: '当前账号缺少邮箱信息，请重新登录' };
+    }
     
     // 使用登录 API 验证密码
     const response = await fetch(`${getApiBaseUrl()}/api/v1/bbtalk/auth/token`, {
@@ -549,7 +639,7 @@ export async function verifyPassword(password: string): Promise<{ success: boole
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ username: user.username, password }),
+      body: JSON.stringify({ email: user.email, password }),
     });
     
     if (response.ok) {

@@ -40,10 +40,10 @@ it('loads public records without credentials and reports denied or missing recor
 })
 it('maps comments even when profile fields are absent, without losing rich profiles', async () => {
   const comment = { uid: 'comment', user: 1, content: 'reply', create_time: 'created' }
-  vi.mocked(apiClient.get).mockResolvedValue({ items: [comment, { ...comment, user_display_name: 'Alice', user_avatar: 'avatar', user_username: 'alice' }], total: 2, page: 1, page_size: 20, has_more: false, revision: 'r1' })
+  vi.mocked(apiClient.get).mockResolvedValue({ items: [comment, { ...comment, user_display_name: 'Alice', user_avatar: 'avatar', user_username: 'u_alice' }], total: 2, page: 1, page_size: 20, has_more: false, revision: 'r1' })
   const comments = (await bbtalkApi.getCommentPage('record')).items
   expect(comments[0]).toMatchObject({ userDisplayName: '', userAvatar: '', userUsername: '' })
-  expect(comments[1]).toMatchObject({ userDisplayName: 'Alice', userAvatar: 'avatar', userUsername: 'alice' })
+  expect(comments[1]).toMatchObject({ userDisplayName: 'Alice', userAvatar: 'avatar', userUsername: 'u_alice' })
   vi.mocked(apiClient.post).mockResolvedValue(comment)
   expect(await bbtalkApi.createComment('record', 'reply')).toMatchObject({ uid: 'comment', content: 'reply' })
   await bbtalkApi.deleteComment('record', 'comment')

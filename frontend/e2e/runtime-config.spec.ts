@@ -9,7 +9,7 @@ test('deployment configuration loads before branding and API initialization', as
     }) + ';',
   }))
   await page.route('**/configured-api/api/v1/bbtalk/auth/policy', route => route.fulfill({
-    json: { registration_enabled: false },
+    json: { registration_enabled: false, email_code_enabled: false, email_verification_required: false, password_recovery_enabled: false },
   }))
   const policy = page.waitForRequest('**/configured-api/api/v1/bbtalk/auth/policy')
   await page.goto('/login')

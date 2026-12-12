@@ -4,7 +4,13 @@ import { getPublicSetting } from '../../config';
 import { getAccessToken, getCurrentUser, refreshAccessToken, logout } from '../auth';
 
 export class ApiError extends Error {
-  constructor(message: string, public status: number, public code?: string, public current?: unknown) { super(message); }
+  constructor(
+    message: string,
+    public status: number,
+    public code?: string,
+    public current?: unknown,
+    public retryAfter?: number
+  ) { super(message); }
 }
 
 const API_BASE_URL = getPublicSetting('VITE_API_BASE_URL') || '';
@@ -58,7 +64,7 @@ class ApiClient {
       
       // 如果是登录接口报 401，直接抛出错误
       if (endpoint.includes('/auth/token')) {
-        throw new Error('用户名或密码错误');
+        throw new Error('邮箱或密码错误');
       }
 
       // 尝试刷新 token 并重试请求
@@ -102,7 +108,13 @@ class ApiClient {
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       checkIdentity();
-      throw new ApiError(apiErrorMessage(errorData, `请求失败: ${response.status}`), response.status, errorData.code, errorData.current);
+      throw new ApiError(
+        apiErrorMessage(errorData, `请求失败: ${response.status}`),
+        response.status,
+        errorData.code,
+        errorData.current,
+        typeof errorData.retry_after === 'number' ? errorData.retry_after : undefined
+      );
     }
 
     // 204 No Content 或没有响应体时不解析 JSON

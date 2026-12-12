@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DesktopAuthorizePage from '../src/pages/DesktopAuthorizePage';
 
-const auth = vi.hoisted(() => ({ user: null as { id: number; username: string; display_name?: string } | null }));
+const auth = vi.hoisted(() => ({ user: null as { id: number; username?: string; email: string; display_name?: string } | null }));
 const client = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock('../src/services/auth', () => ({ getCurrentUser: () => auth.user }));
 vi.mock('../src/services/api/apiClient', () => ({ apiClient: client }));
@@ -26,7 +26,7 @@ function validQuery(overrides: Record<string, string | null> = {}) {
 const realLocation = window.location;
 beforeEach(() => {
   vi.resetAllMocks();
-  auth.user = { id: 1, username: 'alice', display_name: '爱丽丝' };
+  auth.user = { id: 1, username: 'u_alice', email: 'alice@example.com', display_name: '爱丽丝' };
   client.post.mockResolvedValue({ code: 'auth-code' });
   assign = vi.fn();
   Object.defineProperty(window, 'location', {
@@ -103,10 +103,10 @@ describe('authorization flow', () => {
     expect(params.get('code')).toBe('auth-code');
   });
 
-  it('falls back to the username when no display name exists', () => {
-    auth.user = { id: 2, username: 'bob' };
+  it('falls back to the email when no display name exists', () => {
+    auth.user = { id: 2, username: 'u_bob', email: 'bob@example.com' };
     visit(validQuery());
-    expect(screen.getByText('使用 bob 登录桌面端，随时记录和上传附件。')).toBeTruthy();
+    expect(screen.getByText('使用 bob@example.com 登录桌面端，随时记录和上传附件。')).toBeTruthy();
   });
 
   it('reports authorization failures and stays on the page', async () => {

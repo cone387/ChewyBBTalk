@@ -58,11 +58,11 @@ class BudgetRecorder {
 }
 
 async function createAccount(page: Page) {
-  const username = `budget_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
-  const response = await page.request.post(`${BASE}/auth/register`, { data: { username, password } })
+  const email = `budget_${Date.now()}_${Math.random().toString(36).slice(2, 8)}@example.com`
+  const response = await page.request.post(`${BASE}/auth/register`, { data: { email, password } })
   expect(response.status()).toBe(201)
   const session = await response.json()
-  return { username, session, headers: { Authorization: `Bearer ${session.access}` } }
+  return { email, session, headers: { Authorization: `Bearer ${session.access}` } }
 }
 
 async function installSession(page: Page, session: { access: string; refresh: string; user: unknown }) {
@@ -100,7 +100,7 @@ test('production login, filters, search and focus meet request budgets', async (
   await seedRecords(page, account.headers)
   const budget = new BudgetRecorder(page, info)
   await budget.measure('login_page', 1, () => page.goto('/login'))
-  await page.getByPlaceholder('请输入用户名').fill(account.username)
+  await page.getByPlaceholder('请输入邮箱').fill(account.email)
   await page.getByPlaceholder('请输入密码').fill(password)
   await budget.measure('login_submit', 4, async () => {
     await page.getByRole('button', { name: '登录', exact: true }).click()
