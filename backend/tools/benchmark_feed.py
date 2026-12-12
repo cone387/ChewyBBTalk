@@ -56,7 +56,10 @@ def main():
             with TestClient(app) as client:
                 for size in args.sizes:
                     with app.state.sessions() as db:
-                        user = User(username=f'benchmark-{size}')
+                        user = User(
+                            username=f'benchmark-{size}',
+                            email=f'benchmark-{size}@example.com',
+                        )
                         db.add(user)
                         db.flush()
                         tags = [

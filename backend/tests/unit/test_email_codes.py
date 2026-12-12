@@ -363,3 +363,44 @@ def test_issue_and_verify_email_code_lifecycle(tmp_path):
             )
     finally:
         engine.dispose()
+
+
+def test_format_sender_address_defaults_display_name_to_bbtalk(monkeypatch):
+    from services.email_codes import format_sender_address, send_email
+
+    assert format_sender_address('noreply@bbtalk.space') == 'BBTalk <noreply@bbtalk.space>'
+    assert format_sender_address('  noreply@bbtalk.space  ') == 'BBTalk <noreply@bbtalk.space>'
+    assert format_sender_address('') == 'BBTalk <noreply@example.invalid>'
+    assert format_sender_address('CustomApp <hi@example.com>') == 'CustomApp <hi@example.com>'
+
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=10):
+            self.host, self.port = host, port
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def starttls(self):
+            pass
+
+        def login(self, user, password):
+            pass
+
+        def send_message(self, msg):
+            sent.append(msg)
+
+    monkeypatch.setenv('EMAIL_HOST', 'smtp.example.com')
+    monkeypatch.setenv('EMAIL_PORT', '465')
+    monkeypatch.setenv('EMAIL_USE_SSL', 'true')
+    monkeypatch.setenv('DEFAULT_FROM_EMAIL', 'noreply@bbtalk.space')
+    monkeypatch.setattr('services.email_codes.smtplib.SMTP_SSL', FakeSMTP)
+
+    send_email('user@example.com', 'BBTalk 登录验证码', '你的验证码是 123456')
+    assert len(sent) == 1
+    assert sent[0]['From'] == 'BBTalk <noreply@bbtalk.space>'
+    assert sent[0]['To'] == 'user@example.com'

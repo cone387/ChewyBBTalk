@@ -101,8 +101,8 @@ DATETIME(6)，保留 Unicode、长正文、排序精度和微秒。替换原表�
 
 ```bash
 uv run python -m cli --help
-uv run python -m cli create-user alice --email alice@example.com
-uv run python -m cli create-user operator --admin
+uv run python -m cli create-user alice@example.com --display-name Alice
+uv run python -m cli create-user operator@example.com --admin
 uv run python -m cli encrypt-storage-secrets
 uv run python -m cli backup --user-id 1 --keep 14 --dry-run
 uv run python -m cli backup --user-id 1 --keep 14
@@ -110,9 +110,9 @@ uv run python -m cli check
 uv run python -m cli shell
 ```
 
-`init` 不重置已有管理员密码。`ADMIN_USERNAME` 默认为 `admin`；未提供 `ADMIN_PASSWORD`
+`init` 不重置已有管理员密码；只要库中已存在任意超级管理员或匹配 `ADMIN_EMAIL` 的账号即跳过创建。`ADMIN_EMAIL` 默认为 `admin@example.com`；未提供 `ADMIN_PASSWORD`
 时生成随机密码，保存到受限文件 `DATA_DIR/credentials/initial-admin.json`。
-仅 `CREATE_DEMO_USER=true` 时创建演示账号 `demo / demo123` 和数据。
+仅 `CREATE_DEMO_USER=true` 时创建演示账号 `demo@example.com / demo123` 和数据。
 首次创建包含 240 条记录与本地演示附件。已有账号用 `uv run python -m cli seed-demo`
 显式补充；不重置密码或覆盖仍存在的记录，详见[演示场景清单](../docs/demo-data.md)。
 
@@ -134,8 +134,10 @@ uv run python -m cli shell
 | `CORS_ORIGIN_ALLOW_ALL` | 默认关闭 |
 | `SESSION_COOKIE_SECURE` | HTTPS 部署开启 |
 | `REGISTRATION_ENABLED` | 默认关闭；不影响已有账号登录 |
+| `EMAIL_VERIFICATION_REQUIRED` | 留空时自动跟随是否配置 `EMAIL_HOST`；无 SMTP 自托管默认为 `false`（纯邮箱+密码模式），公网托管建议显式设为 `true` |
 | `AUTH_LOGIN_RATE` | `30/minute` |
 | `AUTH_REGISTRATION_RATE` | `5/minute` |
+| `AUTH_EMAIL_CODE_RATE` | `10/minute`（另有数据库级 60 秒单邮箱发送冷却） |
 | `AUTH_REFRESH_RATE` | `120/minute` |
 | `ATTACHMENT_MAX_FILE_SIZE` | 默认 10 MiB |
 | `IMPORT_MAX_FILE_SIZE` | 默认 512 MiB，同时约束 ZIP 解压总大小 |
@@ -145,7 +147,7 @@ uv run python -m cli shell
 配置为空可关闭该限制；超过限制返回 429 和 `Retry-After`。应用不信任任意转发 IP 头。
 需要跨 worker 配额时，在可信反向代理设置统一限流。沿用 `X-Forwarded-Proto: https`
 识别 HTTPS 外部链接的约定；入口代理应覆盖此头，来源 IP 不随转发头改写。
-邮件恢复默认关闭，SMTP 配置见 [移动端发布说明](../mobile/RELEASE_READINESS.md)。
+邮箱验证码（注册、快捷登录、重置密码、更换邮箱）与 60 秒发送冷却保存在数据库 `cb_email_codes` 表中，多 worker 天然一致；发件地址为裸邮箱时自动附带发件人显示名 `BBTalk`。SMTP 配置见根 `.env.example` 与 [移动端发布说明](../mobile/RELEASE_READINESS.md)。
 
 ## 接口和数据
 

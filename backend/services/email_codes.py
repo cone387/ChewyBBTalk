@@ -10,6 +10,7 @@ import secrets
 import smtplib
 from datetime import timedelta
 from email.message import EmailMessage
+from email.utils import formataddr, parseaddr
 
 from sqlalchemy import delete, select, update
 
@@ -98,6 +99,15 @@ def render_verification_email(purpose: str, code: str) -> tuple[str, str]:
     return subject, body
 
 
+def format_sender_address(raw_from: str | None) -> str:
+    """Ensure outgoing emails show BBTalk as sender display name when bare address is configured."""
+    raw = (raw_from or '').strip() or 'noreply@example.invalid'
+    display_name, address = parseaddr(raw)
+    if display_name:
+        return raw
+    return formataddr(('BBTalk', address or raw))
+
+
 def send_email(to_email: str, subject: str, body: str) -> None:
     """Deliver a plain-text email via configured SMTP settings."""
     host = os.getenv('EMAIL_HOST', '').strip()
@@ -105,7 +115,7 @@ def send_email(to_email: str, subject: str, body: str) -> None:
         raise ValueError('SMTP host is not configured')
     message = EmailMessage()
     message['Subject'] = subject
-    message['From'] = os.getenv('DEFAULT_FROM_EMAIL') or 'noreply@example.invalid'
+    message['From'] = format_sender_address(os.getenv('DEFAULT_FROM_EMAIL'))
     message['To'] = to_email
     message.set_content(body)
     port = int(os.getenv('EMAIL_PORT') or '587')

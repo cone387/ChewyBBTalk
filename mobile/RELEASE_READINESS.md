@@ -217,12 +217,14 @@ cd backend
 uv run python -m cli migrate
 ```
 
-原生 Alembic 迁移建立完整业务表，或接管已完成旧版 `0009_password_recovery` 的数据库，保留凭证版本和恢复码摘要。默认不启用邮件找回；修改密码无需 SMTP。升级边界见 [后端说明](../backend/README.md)。
+原生 Alembic 迁移建立完整业务表（当前最新为 `0007_email_only_auth`，新增 `cb_email_codes` 表与邮箱唯一约束，移除旧 `cb_password_recovery` 表）。未配置 `EMAIL_HOST` 时自动进入无 SMTP 自托管纯邮箱+密码模式；配置 SMTP 后自动开启 6 位邮箱验证码登录、注册、重置密码与换绑邮箱。升级边界见 [后端说明](../backend/README.md)。
 
 通过部署环境设置以下变量，不把真实密码写入仓库：
 
 ```dotenv
+EMAIL_VERIFICATION_REQUIRED=true
 PASSWORD_RECOVERY_ENABLED=true
+AUTH_EMAIL_CODE_RATE=10/minute
 PASSWORD_RECOVERY_RATE=5/minute
 EMAIL_HOST=smtp.example.com
 EMAIL_PORT=587
@@ -230,14 +232,14 @@ EMAIL_USE_TLS=true
 EMAIL_USE_SSL=false
 EMAIL_HOST_USER=your-smtp-user
 EMAIL_HOST_PASSWORD=your-smtp-secret
-DEFAULT_FROM_EMAIL=BBTalk <noreply@example.com>
+DEFAULT_FROM_EMAIL=noreply@example.com
 ```
 
-SMTP 465 通常使用 `EMAIL_USE_SSL=true`、`EMAIL_USE_TLS=false`；具体以发信服务配置为准。恢复邮件通过 Python `smtplib` 发送，保留现有 `EMAIL_*` 环境变量。
+SMTP 465 通常使用 `EMAIL_USE_SSL=true`、`EMAIL_USE_TLS=false`；具体以发信服务配置为准。`DEFAULT_FROM_EMAIL` 填写裸邮箱时会自动带发件人显示名 `BBTalk`（如 `BBTalk <noreply@bbtalk.space>`）。邮件通过 Python `smtplib` 发送，保留现有 `EMAIL_*` 环境变量。
 
-发信配置完成后，使用测试账号验证送达与垃圾邮件情况，再开启生产找回入口。请求需同时匹配用户名和账号邮箱，响应不透露账号是否存在。恢复码 15 分钟有效，保存摘要，单次消费；邮箱或凭证版本变化后失效。邮件失败日志不输出验证码或发信凭证。
+发信配置完成后，使用测试账号验证送达与垃圾邮件情况。登录与重置密码发码接口对未注册邮箱返回中性 200 且不写验证码表，防止枚举与刷库；6 位验证码 10 分钟有效、单邮箱 60 秒冷却（数据库级多 worker 一致）、仅存 HMAC-SHA256 摘要、最多 5 次试错、单次消费。邮件失败日志不输出验证码或发信凭证。
 
-恢复端点同时按直接连接地址和用户名限流，默认与现有认证限流一样使用进程内限流器。多进程部署在可信反向代理配置统一请求限制。
+发码与重置端点同时受 IP 限流与数据库级 60 秒冷却约束。多进程部署如需全局 IP 限流可在可信反向代理补充配置。
 
 ## 已完成的自动验证
 

@@ -96,10 +96,13 @@ ALLOWED_HOSTS=*
 # DATABASE_URL=sqlite:////app/data/db/db.sqlite3
 # DATABASE_URL=postgresql://user:pass@host:5432/chewybbtalk
 
-# 系统管理员账号（首次启动时创建）
-ADMIN_USERNAME=admin
+# 系统管理员账号（首次启动时创建，登录统一使用邮箱）
+ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=
 CREATE_DEMO_USER=false
+
+# 无 SMTP 自托管默认纯邮箱+密码模式；公网托管请配置 SMTP 并设为 true 开启邮箱验证码闭环
+# EMAIL_VERIFICATION_REQUIRED=true
 ```
 
 ### 前端配置（同一份根目录 .env）
@@ -136,16 +139,16 @@ VITE_SITE_COPYRIGHT=© 2024 BBTalk
 
 ## 🔐 默认账号
 
-首次启动时会自动创建管理员账号：
+首次启动时会自动创建管理员账号（系统统一使用**邮箱登录**，不再开放用户名登录）：
 
-- **用户名**: `admin`
+- **邮箱**: `ADMIN_EMAIL`（默认 `admin@example.com`）
 - **密码**: 使用 `ADMIN_PASSWORD`，留空时随机生成并保存到 `/app/data/credentials/initial-admin.json`，不会写入启动日志。
 
 首次登录后修改初始密码并移除凭据文件。升级不会覆盖已有账号密码。
 
-容器管理员可执行 `docker exec chewybbtalk cat /app/data/credentials/initial-admin.json` 获取初始凭据。Compose 容器名为 `chewybbtalk-backend`。本地运行（包括根目录启动脚本）的初始凭据默认保存在 `backend/var/data/credentials/`；旧本地数据按[后端升级说明](backend/README.md#已有实例升级)迁移。可通过根目录 `.env` 的 `DATA_DIR` 指定数据目录。
+容器管理员可执行 `docker exec chewy-bbtalk cat /app/data/credentials/initial-admin.json` 获取初始凭据。Compose 容器名为 `chewybbtalk-backend`。本地运行（包括根目录启动脚本）的初始凭据默认保存在 `backend/var/data/credentials/`；旧本地数据按[后端升级说明](backend/README.md#已有实例升级)迁移。可通过根目录 `.env` 的 `DATA_DIR` 指定数据目录。
 
-也可通过环境变量提供 `ADMIN_USERNAME` 和 `ADMIN_PASSWORD`。仅明确设置 `CREATE_DEMO_USER=true` 时才会新建固定凭据的演示账号；现有演示账号不会自动删除。
+也可通过环境变量提供 `ADMIN_EMAIL` 和 `ADMIN_PASSWORD`。仅明确设置 `CREATE_DEMO_USER=true` 时才会新建固定凭据的演示账号；现有演示账号不会自动删除。
 
 ### Demo 账号与示例数据
 
@@ -156,9 +159,9 @@ cd backend
 uv run python -m cli init
 ```
 
-随后使用 **`demo` / `demo123`** 登录。首次创建时带有 **240 条记录、19 个标签、320 条评论、18 个真实附件**，覆盖三页列表、跨年时间分布、公开与私密记录、置顶、复杂 Markdown、多图、视频、音频和文档下载。演示账号是普通账号，可用于发布、编辑、搜索和评论测试。
+随后使用 **`demo@example.com` / `demo123`** 登录。首次创建时带有 **240 条记录、19 个标签、320 条评论、18 个真实附件**，覆盖三页列表、跨年时间分布、公开与私密记录、置顶、复杂 Markdown、多图、视频、音频和文档下载。演示账号是普通账号，可用于发布、编辑、搜索和评论测试。
 
-重复初始化不会重置已有 demo 密码或覆盖、重复添加数据；关闭开关也不会禁用或删除已创建的账号。此开关只控制初始化，用户名和初始密码目前固定。
+重复初始化不会重置已有 demo 密码或覆盖、重复添加数据；关闭开关也不会禁用或删除已创建的账号。此开关只控制初始化，演示账号邮箱和初始密码目前固定。
 
 已有 demo 账号需要补充新版场景时，在 `backend/` 执行 `uv run python -m cli seed-demo`。该命令保留手工数据及已修改的样例，仅补缺少的预置场景（包括你删除过的样例）。详见[演示场景清单](docs/demo-data.md)。
 

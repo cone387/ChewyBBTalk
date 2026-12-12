@@ -11,8 +11,13 @@ API 3.0.0 只提供原生 FastAPI 契约。旧客户端必须随服务端升级�
 | 查询、创建记录 | `GET/POST /api/v1/bbtalk` |
 | 查询、更新、删除记录 | `GET/PUT/PATCH/DELETE /api/v1/bbtalk/{uid}` |
 | 标签集合 | `GET/POST /api/v1/bbtalk/tags` |
-| 获取令牌 | `POST /api/v1/bbtalk/auth/token` |
+| 认证策略 | `GET /api/v1/bbtalk/auth/policy` |
+| 发送邮箱验证码 | `POST /api/v1/bbtalk/auth/email-code/send` |
+| 邮箱注册 | `POST /api/v1/bbtalk/auth/register` |
+| 邮箱密码 / 验证码获取令牌 | `POST /api/v1/bbtalk/auth/token`、`POST /api/v1/bbtalk/auth/token/code` |
 | 刷新、撤销令牌 | `POST /api/v1/bbtalk/auth/token/refresh`、`POST /api/v1/bbtalk/auth/token/revoke` |
+| 邮箱重置密码 | `POST /api/v1/bbtalk/auth/password/reset` |
+| 更换登录邮箱 | `POST /api/v1/bbtalk/user/email/send-code`、`POST /api/v1/bbtalk/user/email/confirm` |
 | 附件列表、上传 | `GET/POST /api/v1/attachments/files` |
 | 创建存储配置 | `POST /api/v1/bbtalk/settings/storage` |
 | 更新、删除存储配置 | `PUT/PATCH/DELETE /api/v1/bbtalk/settings/storage/{pk}` |
@@ -57,7 +62,7 @@ API 3.0.0 只提供原生 FastAPI 契约。旧客户端必须随服务端升级�
 
 ## 认证与错误
 
-JWT 使用字符串 `sub` 及 `purpose: access|refresh`，刷新和撤销使用原生 `RefreshToken`、`RevokedToken`。旧 JWT 与刷新令牌必须重新登录。Cookie 为 `cb_session`、`cb_csrf`，写请求头为 `X-CSRF-Token`；升级前的 Cookie 会话也需要重新登录。
+JWT 使用字符串 `sub` 及 `purpose: access|refresh`，刷新和撤销使用原生 `RefreshToken`、`RevokedToken`。全端统一使用邮箱认证（邮箱+密码为主，并支持 6 位数字邮箱验证码注册、快捷登录、重置密码与换绑邮箱；无 SMTP 自托管可通过 `EMAIL_VERIFICATION_REQUIRED=false` 使用纯邮箱+密码模式）。`PATCH /api/v1/bbtalk/user/me` 不允许直接修改邮箱；账密或验证码登录失败返回 401。Cookie 为 `cb_session`、`cb_csrf`，写请求头为 `X-CSRF-Token`。
 
 字段校验采用 FastAPI 的 422 `detail` 数组，例如：
 

@@ -1,6 +1,6 @@
 # 演示数据
 
-根 `.env` 中的 `CREATE_DEMO_USER=true` 在首次初始化时创建普通账号 `demo / demo123`。
+根 `.env` 中的 `CREATE_DEMO_USER=true` 在首次初始化时创建普通账号 `demo@example.com / demo123`。
 初始数据为 240 条记录、19 个标签、320 条评论、18 个附件及一个专用本地存储配置。
 已有账号原先添加或删除过数据，补充后的总数可能不同。
 
