@@ -8,7 +8,7 @@ describe('authentication session boundaries', () => {
     credentials = new Map([
       ['bbtalk_access_token', 'header.eyJzdWIiOiIxIn0.signature'],
       ['bbtalk_refresh_token', 'old-refresh'],
-      ['bbtalk_user_info', JSON.stringify({ id: 1, username: 'alice' })],
+      ['bbtalk_user_info', JSON.stringify({ id: 1, username: 'u_alice', email: 'alice@example.com' })],
       ['bbtalk_auth_server', server],
     ]);
     jest.doMock('react-native', () => ({ Platform: { OS: 'ios' } }));
@@ -88,16 +88,16 @@ describe('authentication session boundaries', () => {
       },
       deleteItemAsync: async (key: string) => { credentials.delete(key); },
     }));
-    const bob = { id: 2, username: 'bob' };
+    const bob = { id: 2, username: 'u_bob', email: 'bob@example.com' };
     global.fetch = jest.fn().mockImplementation(async (url: string) => new Response(
       url.includes('/revoke') ? '{}' : JSON.stringify({ access: 'bob-access', refresh: 'bob-refresh', user: bob }), { status: 200 }));
     const auth = require('../../src/services/auth');
     expect(await auth.initAuth()).toBe(true);
-    const save = auth.updateCachedUser({ id: 1, username: 'alice', display_name: 'Edited Alice' });
+    const save = auth.updateCachedUser({ id: 1, username: 'u_alice', email: 'alice@example.com', display_name: 'Edited Alice' });
     for (let i = 0; i < 8; i++) await Promise.resolve(); expect(started).toBe(true);
     const signout = auth.logout();
     for (let i = 0; i < 16; i++) await Promise.resolve();
-    const signin = auth.login('bob', 'password');
+    const signin = auth.login('bob@example.com', 'password');
     for (let i = 0; i < 16; i++) await Promise.resolve(); release();
     await save; await signout; expect(await signin).toEqual({ success: true });
     expect(JSON.parse(credentials.get('bbtalk_user_info')!)).toEqual(bob);

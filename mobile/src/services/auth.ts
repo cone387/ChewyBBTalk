@@ -210,19 +210,20 @@ function scheduleRefreshRetry(): void {
 
 // --- 登录 / 注册 / 登出 ---
 
-export async function login(
-  username: string,
-  password: string,
+async function authenticateWith(
+  endpoint: string,
+  payload: unknown,
+  fallbackError: string,
   options?: { unlockPrivacy?: boolean },
 ): Promise<{ success: boolean; error?: string }> {
   const session = getSession();
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 10000);
   try {
-    const response = await fetch(`${getApiBaseUrl()}/api/v1/bbtalk/auth/token`, {
+    const response = await fetch(`${getApiBaseUrl()}${endpoint}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
 
@@ -235,7 +236,72 @@ export async function login(
     }
 
     const err = await response.json().catch(() => ({}));
-    return { success: false, error: apiErrorMessage(err, '登录失败') };
+    return { success: false, error: apiErrorMessage(err, fallbackError) };
+  } catch (e: any) {
+    if (e.name === 'AbortError') {
+      return { success: false, error: '连接超时，请检查服务地址是否正确' };
+    }
+    return { success: false, error: '网络错误，请检查网络连接或服务地址' };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export async function login(
+  email: string,
+  password: string,
+  options?: { unlockPrivacy?: boolean },
+): Promise<{ success: boolean; error?: string }> {
+  return authenticateWith('/api/v1/bbtalk/auth/token', { email, password }, '登录失败', options);
+}
+
+export async function loginWithCode(
+  email: string,
+  code: string,
+  options?: { unlockPrivacy?: boolean },
+): Promise<{ success: boolean; error?: string }> {
+  return authenticateWith('/api/v1/bbtalk/auth/token/code', { email, code }, '登录失败', options);
+}
+
+export async function sendEmailCode(
+  email: string,
+  purpose: 'register' | 'login' | 'reset_password',
+): Promise<{ success: boolean; message?: string; cooldownSeconds?: number; retryAfter?: number; error?: string }> {
+  const server = getApiBaseUrl();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(`${server}/api/v1/bbtalk/auth/email-code/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, purpose }),
+      signal: controller.signal,
+    });
+    if (server !== getApiBaseUrl()) {
+      return { success: false, error: '服务已切换，请重新操作' };
+    }
+
+    if (response.ok) {
+      const data = await response.json().catch(() => ({}));
+      const cooldownSeconds = typeof data.cooldown_seconds === 'number' && data.cooldown_seconds > 0
+        ? data.cooldown_seconds
+        : 60;
+      return {
+        success: true,
+        message: typeof data.message === 'string' ? data.message : '验证码已发送，请查收邮件',
+        cooldownSeconds,
+      };
+    }
+
+    const err = await response.json().catch(() => ({}));
+    const retryAfter = typeof err.retry_after === 'number' && err.retry_after > 0
+      ? err.retry_after
+      : undefined;
+    return {
+      success: false,
+      error: apiErrorMessage(err, response.status === 429 ? '请求过于频繁，请稍后重试' : '验证码发送失败'),
+      retryAfter,
+    };
   } catch (e: any) {
     if (e.name === 'AbortError') {
       return { success: false, error: '连接超时，请检查服务地址是否正确' };
@@ -247,39 +313,12 @@ export async function login(
 }
 
 export async function register(data: {
-  username: string;
+  email: string;
   password: string;
-  email?: string;
+  code?: string;
   display_name?: string;
 }): Promise<{ success: boolean; error?: string }> {
-  const session = getSession();
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 10000);
-  try {
-    const response = await fetch(`${getApiBaseUrl()}/api/v1/bbtalk/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-      signal: controller.signal,
-    });
-
-    if (response.ok) {
-      const resData: LoginResponse = await response.json();
-      if (!isCurrentSession(session)) return { success: false, error: '服务已切换，请重新登录' };
-      await storeAuth(resData);
-      return { success: true };
-    }
-
-    const err = await response.json().catch(() => ({}));
-    return { success: false, error: apiErrorMessage(err, '注册失败') };
-  } catch (e: any) {
-    if (e.name === 'AbortError') {
-      return { success: false, error: '连接超时，请检查服务地址是否正确' };
-    }
-    return { success: false, error: '网络错误，请检查网络连接或服务地址' };
-  } finally {
-    clearTimeout(timeoutId);
-  }
+  return authenticateWith('/api/v1/bbtalk/auth/register', data, '注册失败', { unlockPrivacy: false });
 }
 
 export async function logout(): Promise<void> {
@@ -303,7 +342,9 @@ export async function logout(): Promise<void> {
 // --- 用户信息 ---
 
 function readUser(value: any): User | null {
-  return value && Number.isSafeInteger(value.id) && value.id > 0 && typeof value.username === 'string' ? value : null;
+  return value && Number.isSafeInteger(value.id) && value.id > 0 && typeof value.email === 'string' && value.email.length > 0
+    ? value
+    : null;
 }
 
 export async function initAuth(): Promise<boolean> {

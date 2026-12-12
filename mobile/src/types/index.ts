@@ -41,11 +41,18 @@ export interface BBTalkFormData {
 
 export interface User {
   id: number;
-  username: string;
-  email?: string;
+  username?: string;
+  email: string;
   display_name?: string;
   avatar?: string;
   bio?: string;
+}
+
+export interface AuthPolicy {
+  registration_enabled: boolean;
+  email_code_enabled: boolean;
+  email_verification_required: boolean;
+  password_recovery_enabled: boolean;
 }
 
 export interface PaginatedResponse<T> {

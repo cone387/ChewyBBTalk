@@ -8,7 +8,7 @@ jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon' }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 20 }) }));
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ goBack: mockGoBack, dispatch: mockDispatch }), usePreventRemove: jest.fn() }));
+jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ goBack: mockGoBack, dispatch: mockDispatch, navigate: mockNavigate }), usePreventRemove: jest.fn() }));
 jest.mock('../../src/theme/ThemeContext', () => ({ useTheme: () => ({ theme: require('../../src/theme/themes').THEMES[0] }) }));
 jest.mock('../../src/services/auth', () => ({ getCurrentUser: jest.fn(), updateCachedUser: jest.fn() }));
 jest.mock('../../src/services/api/userApi', () => ({ userApi: { updateProfile: jest.fn() } }));
@@ -26,9 +26,9 @@ import { attachmentApi } from '../../src/services/api/mediaApi';
 import { clearSession, setSession } from '../../src/services/session';
 import { xAlert, xConfirm } from '../../src/utils/crossAlert';
 const { create, act } = require('react-test-renderer');
-const mockGoBack = jest.fn(); const mockDispatch = jest.fn();
+const mockGoBack = jest.fn(); const mockDispatch = jest.fn(); const mockNavigate = jest.fn();
 let tree: any;
-const user = { id: 1, username: 'alice', display_name: 'Alice', bio: 'hello', email: 'alice@example.com', avatar: 'https://a/avatar.jpg' };
+const user = { id: 1, username: 'u_alice', display_name: 'Alice', bio: 'hello', email: 'alice@example.com', avatar: 'https://a/avatar.jpg' };
 const saveApi = userApi.updateProfile as jest.Mock;
 const picker = ImagePicker.launchImageLibraryAsync as jest.Mock;
 const upload = attachmentApi.upload as jest.Mock;
@@ -36,9 +36,11 @@ const uploadFile = attachmentApi.uploadFile as jest.Mock;
 const cache = updateCachedUser as jest.Mock;
 function mount() { act(() => { tree = create(<ProfileEditScreen />); }); }
 const field = (label: string) => tree.root.findByProps({ accessibilityLabel: label });
+const hasField = (label: string) => tree.root.findAllByType('TextInput').some((node: any) => node.props.accessibilityLabel === label);
 function type(label: string, value: string) { act(() => field(label).props.onChangeText(value)); }
 const avatar = () => field('更换头像');
-const save = () => tree.root.findAllByType('TouchableOpacity')[1];
+const save = () => tree.root.findAllByType('TouchableOpacity').find((node: any) =>
+  node.props.accessibilityLabel === '保存' || node.findAllByType('Text').some((t: any) => t.props.children === '保存'))!;
 async function pressSave() { await act(async () => save().props.onPress()); }
 async function pick() { await act(async () => avatar().props.onPress()); }
 function pending(api: jest.Mock) {
@@ -46,7 +48,7 @@ function pending(api: jest.Mock) {
   api.mockReturnValueOnce(new Promise((yes, no) => { resolve = yes; reject = no; })); return { resolve, reject };
 }
 function switchAccount() {
-  (getCurrentUser as jest.Mock).mockReturnValue({ ...user, id: 2, username: 'bob', display_name: 'Bob', avatar: 'https://b/avatar.jpg' });
+  (getCurrentUser as jest.Mock).mockReturnValue({ ...user, id: 2, username: 'u_bob', email: 'bob@example.com', display_name: 'Bob', avatar: 'https://b/avatar.jpg' });
   act(() => setSession('https://server.example', 2));
 }
 beforeEach(() => {
@@ -57,23 +59,35 @@ beforeEach(() => {
   cache.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => { act(() => tree?.unmount()); tree = undefined; jest.restoreAllMocks(); });
-it('loads the current profile and disables saving unchanged fields', () => {
-  mount(); expect(field('显示名称').props.value).toBe('Alice'); expect(field('邮箱').props.value).toBe(user.email);
-  expect(field('个人简介').props.value).toBe('hello'); expect(save().props.disabled).toBe(true);
+it('loads the current profile with read-only email and disables saving unchanged fields', () => {
+  mount();
+  expect(field('显示名称').props.value).toBe('Alice');
+  expect(hasField('邮箱')).toBe(false);
+  expect(field('个人简介').props.value).toBe('hello');
+  expect(save().props.disabled).toBe(true);
   expect(tree.root.findByType('Image').props.source).toEqual({ uri: user.avatar });
+  const text = JSON.stringify(tree.toJSON());
+  expect(text).toContain('alice@example.com');
+  expect(text).not.toContain('@u_alice');
+});
+it('navigates to AccountSecurity from the read-only email row', async () => {
+  mount();
+  await act(async () => field('更换邮箱').props.onPress());
+  expect(mockNavigate).toHaveBeenCalledWith('AccountSecurity');
 });
 it('renders nothing when signed out', () => { (getCurrentUser as jest.Mock).mockReturnValue(null); mount(); expect(tree.toJSON()).toBeNull(); });
-it('uses empty optional fields and a username initial when the profile has no avatar', () => {
-  (getCurrentUser as jest.Mock).mockReturnValue({ id: 1, username: 'alice' }); mount();
-  expect(field('显示名称').props.value).toBe(''); expect(field('个人简介').props.value).toBe(''); expect(field('邮箱').props.value).toBe('');
+it('uses empty optional fields and an email initial when the profile has no avatar or display_name', () => {
+  (getCurrentUser as jest.Mock).mockReturnValue({ id: 1, username: 'u_alice', email: 'alice@example.com' }); mount();
+  expect(field('显示名称').props.value).toBe(''); expect(field('个人简介').props.value).toBe('');
   expect(tree.root.findAllByType('Text').some((node: any) => node.props.children === 'A')).toBe(true);
 });
 it('rejects a whitespace display name without calling the server', async () => {
   mount(); type('显示名称', '   '); await pressSave(); expect(saveApi).not.toHaveBeenCalled(); expect(xAlert).toHaveBeenCalledWith('提示', '显示名称不能为空');
 });
-it('trims fields and explicitly sends empty email and bio when cleared', async () => {
-  mount(); type('显示名称', ' Changed '); type('邮箱', '  '); type('个人简介', ''); await pressSave();
-  expect(saveApi).toHaveBeenCalledWith({ display_name: 'Changed', email: '', bio: '', avatar: user.avatar });
+it('trims fields and sends only display_name, bio, and avatar without email', async () => {
+  mount(); type('显示名称', ' Changed '); type('个人简介', ''); await pressSave();
+  expect(saveApi).toHaveBeenCalledWith({ display_name: 'Changed', bio: '', avatar: user.avatar });
+  expect(saveApi.mock.calls[0][0]).not.toHaveProperty('email');
   expect(cache).toHaveBeenCalledWith({ ...user, display_name: 'Changed' }); expect(mockGoBack).toHaveBeenCalledTimes(1);
 });
 it('omits the avatar field if no avatar has been chosen', async () => {

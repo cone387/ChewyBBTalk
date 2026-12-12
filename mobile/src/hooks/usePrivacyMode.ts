@@ -245,7 +245,8 @@ function useOwnedPrivacyMode(options: UsePrivacyModeOptions, active: boolean, pu
       if (!current()) return;
       const user = getCurrentUser();
       if (!user) { optionsRef.current.showError('错误', '用户信息丢失'); return; }
-      const result = await login(user.username, unlockPassword, { unlockPrivacy: false });
+      if (!user.email) { optionsRef.current.showError('错误', '当前账号缺少邮箱信息，请重新登录'); return; }
+      const result = await login(user.email, unlockPassword, { unlockPrivacy: false });
       if (!current()) return;
       if (result.success) { setLocked(false); setUnlockPassword(''); }
       else { optionsRef.current.showError('解锁失败', result.error || '密码错误，请重试'); setUnlockPassword(''); }

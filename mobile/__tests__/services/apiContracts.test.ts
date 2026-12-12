@@ -101,10 +101,13 @@ it('preserves tag clearing and zero sort order without deleting associated recor
   await tagApi.reorder([{ uid: 'tag', sort_order: 0 }]);
   expect(apiClient.post).toHaveBeenLastCalledWith('/api/v1/bbtalk/tags/reorder', { items: [{ uid: 'tag', sort_order: 0 }] });
 });
-it('sends password and empty profile fields through the authenticated API', async () => {
+it('sends password, profile without email, change-email, and account deletion requests through the authenticated API', async () => {
   await userApi.changePassword('old', 'new');
   expect(apiClient.post).toHaveBeenCalledWith('/api/v1/bbtalk/user/change-password', { old_password: 'old', new_password: 'new' });
-  await userApi.updateProfile({ email: '', bio: '' }); expect(apiClient.patch).toHaveBeenCalledWith('/api/v1/bbtalk/user/me', { email: '', bio: '' });
+  await userApi.updateProfile({ display_name: 'Alice', bio: '' }); expect(apiClient.patch).toHaveBeenCalledWith('/api/v1/bbtalk/user/me', { display_name: 'Alice', bio: '' });
+  await userApi.sendChangeEmailCode('new@example.com', 'pw'); expect(apiClient.post).toHaveBeenCalledWith('/api/v1/bbtalk/user/email/send-code', { new_email: 'new@example.com', password: 'pw' });
+  await userApi.confirmChangeEmail({ new_email: 'new@example.com', code: '123456' }); expect(apiClient.post).toHaveBeenCalledWith('/api/v1/bbtalk/user/email/confirm', { new_email: 'new@example.com', code: '123456' });
+  await userApi.confirmChangeEmail({ new_email: 'new@example.com', password: 'pw' }); expect(apiClient.post).toHaveBeenCalledWith('/api/v1/bbtalk/user/email/confirm', { new_email: 'new@example.com', password: 'pw' });
   await userApi.deleteAccount('password'); expect(apiClient.post).toHaveBeenCalledWith('/api/v1/bbtalk/user/delete-account', { password: 'password' });
 });
 

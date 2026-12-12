@@ -375,7 +375,7 @@ describe('privacy lifecycle safety', () => {
   it('does not accept a delayed password result after a newer lock', async () => {
     settings.privacy_locked = 'true';
     const { result } = await renderReady();
-    authSvc.getCurrentUser.mockReturnValueOnce({ id: 1, username: 'alice' });
+    authSvc.getCurrentUser.mockReturnValueOnce({ id: 1, username: 'u_alice', email: 'alice@example.com' });
     let resolveLogin!: (value: { success: boolean }) => void;
     authSvc.login.mockImplementationOnce(() => new Promise((resolve: any) => { resolveLogin = resolve; }));
     act(() => result.current.setUnlockPassword('pw'));
@@ -391,7 +391,7 @@ describe('privacy lifecycle safety', () => {
     setSession('https://one.example', 'alice');
     settings.privacy_locked = 'true';
     const { result } = await renderReady();
-    authSvc.getCurrentUser.mockReturnValueOnce({ id: 1, username: 'alice' });
+    authSvc.getCurrentUser.mockReturnValueOnce({ id: 1, username: 'u_alice', email: 'alice@example.com' });
     let resolveLogin!: (value: { success: boolean; error: string }) => void;
     authSvc.login.mockImplementationOnce(() => new Promise((resolve: any) => { resolveLogin = resolve; }));
     act(() => result.current.setUnlockPassword('pw'));
@@ -832,13 +832,23 @@ describe('password unlock', () => {
     expect(result.current.unlocking).toBe(false);
   });
 
-  it('unlocks and clears the password after a successful login', async () => {
+  it('reports a missing email on cached user profile', async () => {
     const { result } = await renderLocked();
-    authSvc.getCurrentUser.mockReturnValueOnce({ id: 1, username: 'alice' });
+    authSvc.getCurrentUser.mockReturnValueOnce({ id: 1, username: 'u_alice' });
+    act(() => result.current.setUnlockPassword('pw'));
+    await act(async () => { await result.current.handleUnlock(); });
+    expect(showError).toHaveBeenCalledWith('错误', '当前账号缺少邮箱信息，请重新登录');
+    expect(authSvc.login).not.toHaveBeenCalled();
+    expect(result.current.unlocking).toBe(false);
+  });
+
+  it('unlocks and clears the password after a successful login using user email', async () => {
+    const { result } = await renderLocked();
+    authSvc.getCurrentUser.mockReturnValueOnce({ id: 1, username: 'u_alice', email: 'alice@example.com' });
     authSvc.login.mockResolvedValueOnce({ success: true });
     act(() => result.current.setUnlockPassword('pw'));
     await act(async () => { await result.current.handleUnlock(); });
-    expect(authSvc.login).toHaveBeenCalledWith('alice', 'pw', { unlockPrivacy: false });
+    expect(authSvc.login).toHaveBeenCalledWith('alice@example.com', 'pw', { unlockPrivacy: false });
     expect(result.current.locked).toBe(false);
     expect(result.current.unlockPassword).toBe('');
     expect(result.current.unlocking).toBe(false);
@@ -851,7 +861,7 @@ describe('password unlock', () => {
     ['no message', { success: false }, '密码错误，请重试'],
   ])('shows the unlock failure with %s', async (_name, loginResult, expected) => {
     const { result } = await renderLocked();
-    authSvc.getCurrentUser.mockReturnValueOnce({ id: 1, username: 'alice' });
+    authSvc.getCurrentUser.mockReturnValueOnce({ id: 1, username: 'u_alice', email: 'alice@example.com' });
     authSvc.login.mockResolvedValueOnce(loginResult);
     act(() => result.current.setUnlockPassword('pw'));
     await act(async () => { await result.current.handleUnlock(); });
@@ -867,7 +877,7 @@ describe('password unlock', () => {
     ['a non-error rejection', undefined, '网络错误，请重试'],
   ])('surfaces a thrown login error with %s', async (_name, err, expected) => {
     const { result } = await renderLocked();
-    authSvc.getCurrentUser.mockReturnValueOnce({ id: 1, username: 'alice' });
+    authSvc.getCurrentUser.mockReturnValueOnce({ id: 1, username: 'u_alice', email: 'alice@example.com' });
     authSvc.login.mockRejectedValueOnce(err);
     act(() => result.current.setUnlockPassword('pw'));
     await act(async () => { await result.current.handleUnlock(); });
