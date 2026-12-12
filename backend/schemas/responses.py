@@ -90,11 +90,15 @@ class LoginOutput(TokenPairOutput):
 
 
 class DesktopExchangeOutput(TokenPairOutput):
+    email: str
+    display_name: str
     username: str
 
 
 class PolicyOutput(BaseModel):
     registration_enabled: bool
+    email_code_enabled: bool
+    email_verification_required: bool
     password_recovery_enabled: bool
 
 
@@ -135,6 +139,10 @@ class AttachmentOutput(BaseModel):
 
 class MessageOutput(BaseModel):
     message: str
+
+
+class EmailCodeSendOutput(MessageOutput):
+    cooldown_seconds: int = 60
 
 
 class SuccessOutput(BaseModel):

@@ -24,7 +24,13 @@ export function normalizeServer(value: string): string {
 }
 export function getApiUrl(): string { return store.get('auth.apiUrl') || 'https://bbtalk.space'; }
 export function getAuthState(): AuthState {
-  return { status, username: store.get('auth.username') || '', apiUrl: getApiUrl(), persistent: persistentCredentialsAvailable() };
+  return {
+    status,
+    email: store.get('auth.email') || '',
+    displayName: store.get('auth.displayName') || '',
+    apiUrl: getApiUrl(),
+    persistent: persistentCredentialsAvailable(),
+  };
 }
 let lastNotification = '';
 function notify(next: AuthState['status']) {
@@ -39,12 +45,33 @@ function schedule(delay: number) {
   refreshTimer.unref?.();
 }
 export function getSessionGeneration() { return sessionGeneration; }
-export function acceptTokens(data: { access: string; refresh: string; username?: string }, apiUrl: string, generation: number): void {
+export interface AcceptTokensInput {
+  access: string;
+  refresh: string;
+  email?: string;
+  display_name?: string;
+  displayName?: string;
+  user?: { email?: string; display_name?: string };
+}
+
+export function acceptTokens(data: AcceptTokensInput, apiUrl: string, generation: number): void {
   if (generation !== sessionGeneration) throw new Error('会话已改变，请重新登录');
   const info = payload(data.access);
   if (!info.exp || info.exp * 1000 <= Date.now() || !data.refresh || typeof info.sub !== 'string' || !info.sub || info.purpose !== 'access') throw new Error('服务器返回了无效会话');
+  const previousUserId = store.get('auth.userId');
+  const sameUser = previousUserId === undefined || String(previousUserId) === String(info.sub);
+  const incomingEmail = (data.user?.email || data.email || '').trim();
+  const incomingDisplayName = (data.user?.display_name || data.display_name || data.displayName || '').trim();
+  const hasIdentityPayload = Boolean(
+    data.user || data.email !== undefined || data.display_name !== undefined || data.displayName !== undefined,
+  );
+  const resolvedEmail = incomingEmail || (sameUser ? (store.get('auth.email') || '') : '');
+  const resolvedDisplayName = incomingDisplayName
+    || (hasIdentityPayload ? '' : (sameUser ? (store.get('auth.displayName') || '') : ''))
+    || resolvedEmail;
   store.set('auth.apiUrl', normalizeServer(apiUrl));
-  store.set('auth.username', data.username || store.get('auth.username') || '');
+  store.set('auth.email', resolvedEmail);
+  store.set('auth.displayName', resolvedDisplayName);
   store.set('auth.userId', info.sub);
   saveRefreshToken(data.refresh);
   accessToken = data.access;
@@ -57,17 +84,18 @@ export function beginLogin(): number {
   if (refreshTimer) clearTimeout(refreshTimer);
   return sessionGeneration;
 }
-export async function login(username: string, password: string, apiUrl?: string): Promise<{ ok: boolean; error?: string }> {
+export async function login(email: string, password: string, apiUrl?: string): Promise<{ ok: boolean; error?: string }> {
   const generation = beginLogin();
   try {
     const url = normalizeServer(apiUrl || getApiUrl());
+    const normalizedEmail = email.trim().toLowerCase();
     const res = await fetch(`${url}/api/v1/bbtalk/auth/token`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }), signal: AbortSignal.timeout(20_000),
+      body: JSON.stringify({ email: normalizedEmail, password }), signal: AbortSignal.timeout(20_000),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(apiErrorMessage(data, `登录失败 (${res.status})`));
-    acceptTokens({ ...data, username }, url, generation);
+    acceptTokens({ ...data, email: data.user?.email || normalizedEmail }, url, generation);
     return { ok: true };
   } catch (error) {
     if (generation === sessionGeneration && readRefreshToken()) schedule(30_000);
@@ -82,6 +110,27 @@ export async function refreshAccessToken(): Promise<boolean> {
   refreshPromise = pending;
   return pending;
 }
+async function hydrateIdentity(apiUrl: string, token: string, current: () => boolean): Promise<void> {
+  try {
+    const res = await fetch(`${apiUrl}/api/v1/bbtalk/user/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok || !current()) return;
+    const profile = await res.json().catch(() => null);
+    if (!profile || !current() || store.get('auth.email')) return;
+    const email = typeof profile.email === 'string' ? profile.email.trim() : '';
+    const displayName = typeof profile.display_name === 'string' ? profile.display_name.trim() : '';
+    if (!email && !displayName) return;
+    if (email) store.set('auth.email', email);
+    const resolvedDisplayName = displayName || store.get('auth.displayName') || email;
+    if (resolvedDisplayName) store.set('auth.displayName', resolvedDisplayName);
+    notify('authenticated');
+  } catch {
+    // Best-effort hydration: never fail token refresh or clear auth state.
+  }
+}
+
 async function doRefresh(): Promise<boolean> {
   const token = readRefreshToken();
   if (!token) { notify('signed-out'); return false; }
@@ -96,13 +145,17 @@ async function doRefresh(): Promise<boolean> {
     });
     if (!current()) return false;
     if (!res.ok) {
-      if (res.status === 401 || res.status === 403) { logout(); notify('expired'); }
+      if (res.status === 401 || res.status === 403) { clearLocalSession('expired'); }
       else { schedule(30_000); notify('offline'); }
       return false;
     }
     const data = await res.json();
     if (!current()) return false;
     acceptTokens({ ...data, refresh: data.refresh || token }, apiUrl, generation);
+    if (!store.get('auth.email')) {
+      await hydrateIdentity(apiUrl, data.access, current);
+      if (!current()) return false;
+    }
     return true;
   } catch {
     if (current()) { schedule(30_000); notify('offline'); }
@@ -117,8 +170,33 @@ export async function getValidAccessToken(): Promise<string | null> {
 }
 export function getAccessToken() { return accessToken; }
 export function isLoggedIn() { return !!accessToken && payload(accessToken).exp * 1000 > Date.now(); }
+function clearLocalSession(nextStatus: AuthState['status'] = 'signed-out'): void {
+  beginLogin();
+  accessToken = null;
+  saveRefreshToken();
+  store.set('auth.email', '');
+  store.set('auth.displayName', '');
+  notify(nextStatus);
+}
+
 export function logout(): void {
-  beginLogin(); accessToken = null; saveRefreshToken(); notify('signed-out');
+  const refresh = readRefreshToken();
+  const token = accessToken;
+  const apiUrl = getApiUrl();
+  if (refresh && token) {
+    void Promise.resolve(
+      fetch(`${apiUrl}/api/v1/bbtalk/auth/token/revoke`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ refresh }),
+        signal: AbortSignal.timeout(5_000),
+      }),
+    ).catch(() => {});
+  }
+  clearLocalSession('signed-out');
 }
 export async function tryRestoreSession(): Promise<boolean> { return refreshAccessToken(); }
 export function getSubmissionSession(): { scope: string; generation: number; apiUrl: string } | null {
@@ -155,6 +233,6 @@ export async function authenticatedFetch(path: string, init: RequestInit = {}, e
     }
   }
   check();
-  if (response.status === 401) { logout(); notify('expired'); }
+  if (response.status === 401) { clearLocalSession('expired'); }
   return response;
 }

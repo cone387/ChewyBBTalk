@@ -21,7 +21,15 @@ export interface BallState {
 
 export interface SettingsSchema {
   windows?: Partial<Record<'compose' | 'settings' | 'login', { x: number; y: number }>>;
-  auth: { apiUrl: string; username: string; userId?: string; refreshToken?: string; encryptedRefreshToken?: string };
+  auth: {
+    apiUrl: string;
+    email: string;
+    displayName: string;
+    username?: string;
+    userId?: string;
+    refreshToken?: string;
+    encryptedRefreshToken?: string;
+  };
   ball: BallState;
   general: {
     autoStart: boolean;
@@ -46,7 +54,7 @@ export interface SettingsSchema {
 }
 
 const DEFAULTS: SettingsSchema = {
-  auth: { apiUrl: 'https://bbtalk.space', username: '' },
+  auth: { apiUrl: 'https://bbtalk.space', email: '', displayName: '' },
   ball: {
     position: null,
     snapPreferred: {},

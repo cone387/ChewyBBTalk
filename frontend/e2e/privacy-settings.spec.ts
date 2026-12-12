@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('automatic privacy can be disabled, restored and enabled from settings', async ({ page }, info) => {
   const response = await page.request.post('/api/v1/bbtalk/auth/register', { data: {
-    username: `privacy_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    email: `privacy_${Date.now()}_${Math.random().toString(36).slice(2, 7)}@example.com`,
     password: 'privacy-switch-regression-2026',
   } });
   expect(response.status()).toBe(201);

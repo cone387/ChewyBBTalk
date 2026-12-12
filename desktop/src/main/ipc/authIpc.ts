@@ -13,8 +13,8 @@ export function registerAuthIpc() {
   authEvents.on('change', state => {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send('auth:state-changed', state);
   });
-  ipcMain.handle('auth:login', async (_, username: string, password: string, apiUrl?: string) => {
-    return login(username, password, apiUrl);
+  ipcMain.handle('auth:login', async (_, email: string, password: string, apiUrl?: string) => {
+    return login(email, password, apiUrl);
   });
 
   ipcMain.handle('auth:logout', () => {

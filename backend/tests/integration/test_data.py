@@ -44,7 +44,7 @@ def test_complete_restore_preserves_data_and_remaps_account(app,client):
     assert preview['complete_backup'] and preview['preview']['comments_count']==1
     data,archive,complete=read_import(exported.content,10_000_000)
     with archive,app.state.sessions() as db:
-        target=User(username='restore-target')
+        target=User(username='restore-target',email='restore-target@example.com')
         db.add(target); db.flush()
         stats=import_data(db,app.state.settings,target,data,archive,complete)
         assert not stats['errors']
@@ -113,7 +113,7 @@ def test_complete_restore_storage_failure_rolls_back(app,client):
     payload=client.get(BASE + 'data/export',params={'format':'zip','include_attachments':'true'}).content
     data,archive,complete=read_import(payload,10_000_000)
     with archive,app.state.sessions() as db:
-        target=User(username='failed-restore'); db.add(target); db.commit()
+        target=User(username='failed-restore',email='failed-restore@example.com'); db.add(target); db.commit()
         target_id=target.id
         with patch('storage.backends.Store.save',side_effect=OSError('disk full')):
             with pytest.raises(ValueError): import_data(db,app.state.settings,target,data,archive,complete)
@@ -174,7 +174,7 @@ def test_import_commit_failure_cleans_copied_files(app,client):
     data,archive,complete=read_import(payload,10_000_000)
     existing=set(app.state.settings.storage_root.rglob('*.txt'))
     with archive,app.state.sessions() as db:
-        target=User(username='commit-failure');db.add(target);db.commit()
+        target=User(username='commit-failure',email='commit-failure@example.com');db.add(target);db.commit()
         with patch.object(db,'commit',side_effect=OSError('commit failed')):
             with pytest.raises(OSError): import_data(db,app.state.settings,target,data,archive,complete)
     assert set(app.state.settings.storage_root.rglob('*.txt'))==existing

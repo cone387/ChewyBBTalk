@@ -239,15 +239,18 @@ export function SettingsWindow() {
         ? 'online'
         : 'signed-out';
 
+  const accountLabel = loggedIn ? (authState?.displayName || authState?.email || '') : '';
+  const accountEmail = loggedIn ? (authState?.email || '') : '';
+
   const statusText = authState?.status === 'offline'
     ? '离线 · 会话已保留'
     : authState?.status === 'restoring'
       ? '恢复登录中…'
       : loggedIn
-        ? `已登录 · ${authState?.username || ''}`
+        ? (accountLabel ? `已登录 · ${accountLabel}` : '已登录')
         : '未登录';
 
-  const avatarInitial = (authState?.username || 'B').slice(0, 1).toUpperCase();
+  const avatarInitial = (accountLabel || 'B').slice(0, 1).toUpperCase();
   const meta = NAV_META[activeNav];
 
   return (
@@ -432,7 +435,10 @@ export function SettingsWindow() {
                   <div className="settings-card settings-profile-card">
                     <div className={`settings-avatar ${loggedIn ? 'active' : ''}`}>{avatarInitial}</div>
                     <div className="settings-profile-info">
-                      <div className="settings-profile-name">{authState?.username || '未登录账号'}</div>
+                      <div className="settings-profile-name">{accountLabel || (loggedIn ? '已登录账号' : '未登录账号')}</div>
+                      {accountEmail && accountEmail !== accountLabel && (
+                        <div className="settings-profile-email" title={accountEmail}>{accountEmail}</div>
+                      )}
                       <div className="settings-profile-server" title={apiUrl}>{apiUrl || 'https://bbtalk.space'}</div>
                       <div className="settings-status-row">
                         <span className={`settings-dot ${loggedIn ? 'active' : ''} tone-${statusTone}`} />
@@ -467,7 +473,7 @@ export function SettingsWindow() {
                     <div className="settings-row">
                       <div className="settings-row-info">
                         <span className="settings-row-title">{loggedIn ? '退出当前账号' : '登录 BBTalk'}</span>
-                        <span className="settings-row-desc">{loggedIn ? '退出后将清除本机登录态，草稿仍按账号保留' : '支持浏览器一键授权或账号密码登录'}</span>
+                        <span className="settings-row-desc">{loggedIn ? '退出后将清除本机登录态，草稿仍按账号保留' : '支持浏览器一键授权或邮箱密码登录'}</span>
                       </div>
                       {loggedIn ? (
                         <button className="settings-danger-btn" onClick={handleLogout}>退出登录</button>

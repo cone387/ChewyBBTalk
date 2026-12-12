@@ -141,7 +141,7 @@ def test_invalid_upload_and_foreign_storage(app,client):
     assert client.post((FILES).rstrip('/'),files={'file':('big.txt',b'long')}).status_code==400
     app.state.settings.max_file_size=100
     with app.state.sessions() as db:
-        other=User(username='foreign'); db.add(other); db.flush()
+        other=User(username='foreign',email='foreign@example.com'); db.add(other); db.flush()
         foreign=StorageConfig(user_id=other.id,name='foreign',storage_type='local'); db.add(foreign); db.commit()
         foreign_id=foreign.id
         for invalid in ('bad','999',str(foreign_id)):
@@ -183,7 +183,7 @@ def test_cross_account_attachment_references_rejected(app,client):
     from services.security import token_pair
     file=client.post((FILES).rstrip('/'),files={'file':('private.txt',b'private')}).json()
     with app.state.sessions() as db:
-        other=User(username='foreign-ref');db.add(other);db.flush()
+        other=User(username='foreign-ref',email='foreign-ref@example.com');db.add(other);db.flush()
         tokens=token_pair(db,other,app.state.settings);db.commit()
     client.headers['Authorization']='Bearer '+tokens['access']
     assert client.post((BASE).rstrip('/'),json={'content':'stolen','attachments':[{'uid':file['id']}]}).status_code==400

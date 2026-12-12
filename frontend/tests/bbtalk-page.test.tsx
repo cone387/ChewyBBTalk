@@ -8,7 +8,9 @@ import tagReducer from '../src/store/slices/tagSlice';
 import type { BBTalk, Tag } from '../src/types';
 
 const boundary = vi.hoisted(() => ({
-  user: { id: 1, username: 'alice', display_name: 'Alice' } as { id: number; username: string; display_name: string } | null,
+  user: { id: 1, username: 'u_alice', email: 'alice@example.com', display_name: 'Alice' } as {
+    id: number; username: string; email: string; display_name: string;
+  } | null,
   navigate: vi.fn(), privacy: false, activate: vi.fn(),
   privacyOptions: vi.fn(),
 }));
@@ -74,7 +76,7 @@ const page1 = { total: 2, totalCount: 2, has_more: true, page: 1, page_size: 20,
 beforeEach(() => {
   vi.resetAllMocks();
   localStorage.clear();
-  boundary.user = { id: 1, username: 'alice', display_name: 'Alice' };
+  boundary.user = { id: 1, username: 'u_alice', email: 'alice@example.com', display_name: 'Alice' };
   boundary.privacy = false;
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -154,11 +156,13 @@ describe('initial rendering', () => {
     expect(screen.queryByText('倒计时')).toBeNull();
   });
 
-  it('loads the private feed and tags, and offers navigation to settings', async () => {
+  it('loads the private feed and tags, shows email identity, and offers navigation to settings', async () => {
     await loaded();
     expect(api.getBBTalks).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }));
     expect(tagsApi.getTags).toHaveBeenCalledTimes(1);
     expect(screen.getByText('我的碎碎念')).toBeTruthy();
+    expect(screen.getByText('alice@example.com')).toBeTruthy();
+    expect(screen.queryByText(/@u_alice/)).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: '我的' })[0]);
     expect(boundary.navigate).toHaveBeenCalledWith('/settings');
   });

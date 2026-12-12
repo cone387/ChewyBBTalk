@@ -12,7 +12,7 @@ def test_seed_existing_account_preserves_edits_and_is_idempotent(app, monkeypatc
     with app.state.sessions() as db:
         from services.security import create_user
 
-        user = create_user(db, 'demo', 'existing-personal-password')
+        user = create_user(db, 'demo@example.com', 'existing-personal-password', username='demo')
         existing = BBTalk(user_id=user.id, content='personal record')
         db.add(existing)
         db.commit()
@@ -66,7 +66,7 @@ def test_demo_login_filters_pagination_and_real_media_permissions(app, client):
         if item.is_public:
             assert len(response.content) == item.size > 0
     login = client.post(
-        '/api/v1/bbtalk/auth/token', json={'username': 'demo', 'password': 'demo123'}
+        '/api/v1/bbtalk/auth/token', json={'email': 'demo@example.com', 'password': 'demo123'}
     )
     assert login.status_code == 200
     client.headers['Authorization'] = 'Bearer ' + login.json()['access']

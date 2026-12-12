@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test'
 
 test('workspace navigation stays consistent and S3 uses an accessible shared dialog', async ({ page }, info) => {
-  const username = `workspace_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+  const email = `workspace_${Date.now()}_${Math.random().toString(36).slice(2, 7)}@example.com`
   const password = 'workspace-design-2026'
   expect((await page.request.post('/api/v1/bbtalk/auth/register', {
-    data: { username, password, display_name: '林间' },
+    data: { email, password, display_name: '林间' },
   })).status()).toBe(201)
   await page.goto('/login')
-  await page.getByLabel('用户名', { exact: true }).fill(username)
+  await page.getByLabel('邮箱', { exact: true }).fill(email)
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByLabel('记录内容')).toBeVisible()

@@ -8,7 +8,13 @@ import { getApiBaseUrl } from '../../config';
 import { getSession, isCurrentSession } from '../session';
 
 export class ApiError extends Error {
-  constructor(message: string, public status: number, public code?: string, public current?: unknown) { super(message); }
+  constructor(
+    message: string,
+    public status: number,
+    public code?: string,
+    public current?: unknown,
+    public retryAfter?: number,
+  ) { super(message); }
 }
 
 class ApiClient {
@@ -63,7 +69,7 @@ class ApiClient {
     // 401 -> 尝试刷新 token
     if (response.status === 401) {
       if (endpoint.includes('/auth/token')) {
-        throw new Error('用户名或密码错误');
+        throw new Error('邮箱或密码错误');
       }
 
       try {
@@ -96,7 +102,13 @@ class ApiClient {
       const errorData = await response.json().catch(() => ({}));
       const serverMessage = apiErrorMessage(errorData, `服务器错误 (${response.status})，请稍后重试`);
       assertSession();
-      throw new ApiError(serverMessage || `服务器错误 (${response.status})，请稍后重试`, response.status, errorData.code, errorData.current);
+      throw new ApiError(
+        serverMessage || `服务器错误 (${response.status})，请稍后重试`,
+        response.status,
+        errorData.code,
+        errorData.current,
+        typeof errorData.retry_after === 'number' ? errorData.retry_after : undefined,
+      );
     }
 
     if (response.status === 204 || response.headers.get('content-length') === '0') {

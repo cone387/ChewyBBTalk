@@ -135,9 +135,9 @@ export default function PrivacyLockPage() {
           id: window.location.hostname,
         },
         user: {
-          id: new TextEncoder().encode(`${user.username}_${Date.now()}`),
-          name: user.username || 'user',
-          displayName: user.display_name || user.username || 'user',
+          id: new TextEncoder().encode(`${user.id}_${Date.now()}`),
+          name: user.email || String(user.id),
+          displayName: user.display_name || user.email || 'user',
         },
         pubKeyCredParams: [
           { type: 'public-key', alg: -7 },   // ES256

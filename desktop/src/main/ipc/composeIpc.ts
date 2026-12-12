@@ -140,7 +140,7 @@ export function registerComposeIpc() {
   });
   ipcMain.handle('settings:save-server', (_, value: string) => {
     const url = normalizeServer(value);
-    if (url !== getApiUrl()) { cancelBrowserLogin(); logout(); store.set('auth', { apiUrl: url, username: '' }); }
+    if (url !== getApiUrl()) { cancelBrowserLogin(); logout(); store.set('auth', { apiUrl: url, email: '', displayName: '' }); }
     store.set('general.webUrl', url);
     authEvents.emit('change', getAuthState());
   });

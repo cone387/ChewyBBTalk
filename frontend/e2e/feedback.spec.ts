@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test'
 
 test('comment feedback retains input and supports cancel, keyboard confirmation and retry', async ({ page }, info) => {
-  const username = `feedback_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+  const email = `feedback_${Date.now()}_${Math.random().toString(36).slice(2, 8)}@example.com`
   const password = 'feedback-2026'
-  expect((await page.request.post('/api/v1/bbtalk/auth/register', { data: { username, password } })).status()).toBe(201)
+  expect((await page.request.post('/api/v1/bbtalk/auth/register', { data: { email, password } })).status()).toBe(201)
   await page.goto('/login')
-  await page.getByPlaceholder('请输入用户名').fill(username)
+  await page.getByPlaceholder('请输入邮箱').fill(email)
   await page.getByPlaceholder('请输入密码').fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await page.getByLabel('记录内容').fill('评论反馈测试记录')

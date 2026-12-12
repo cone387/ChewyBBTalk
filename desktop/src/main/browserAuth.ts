@@ -52,7 +52,16 @@ export async function browserLogin(serverUrl = getApiUrl()): Promise<{ ok: boole
         if (finished) return;
         if (!response.ok) throw new Error(apiErrorMessage(data, '授权失败，请重新发起登录'));
         if (generation !== getSessionGeneration()) throw new Error('会话已改变，请重新登录');
-        acceptTokens(data, apiUrl, generation);
+        acceptTokens(
+          {
+            access: data.access,
+            refresh: data.refresh,
+            email: data.email,
+            display_name: data.display_name,
+          },
+          apiUrl,
+          generation,
+        );
         res.end('登录成功，请返回 BBTalk。此页面可以关闭。');
         setImmediate(() => finish({ ok: true }));
       } catch (error) {

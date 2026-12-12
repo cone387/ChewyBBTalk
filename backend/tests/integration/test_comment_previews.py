@@ -11,7 +11,12 @@ STAMP = datetime(2026, 1, 1, tzinfo=UTC)
 
 def seed(app, record_count=1, comment_count=5, public=True):
     with app.state.sessions() as db:
-        author = User(username='comment-author', display_name='Comment Author', avatar='/avatar')
+        author = User(
+            username='comment-author',
+            email='comment-author@example.com',
+            display_name='Comment Author',
+            avatar='/avatar',
+        )
         db.add(author)
         db.flush()
         records = []

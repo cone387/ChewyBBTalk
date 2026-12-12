@@ -57,8 +57,8 @@ export interface BBTalkFormData {
 
 export interface User {
   id: number;
-  username: string;
-  email?: string;
+  username?: string;
+  email: string;
   displayName?: string;
   avatar?: string;
 }

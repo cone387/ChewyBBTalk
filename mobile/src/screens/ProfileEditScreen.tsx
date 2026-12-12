@@ -1,12 +1,12 @@
 import { useHeaderHeight } from '@react-navigation/elements';
 import { UI } from '../theme/materials';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Platform, ScrollView, KeyboardAvoidingView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation, usePreventRemove } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, usePreventRemove } from '@react-navigation/native';
 import { buildImageSource } from '../utils/imageSource';
 import { getCurrentUser, updateCachedUser } from '../services/auth';
 import { userApi } from '../services/api/userApi';
@@ -17,7 +17,7 @@ import { getSession, isCurrentSession, onSessionChange } from '../services/sessi
 
 export default function ProfileEditScreen() {
   const headerHeight = useHeaderHeight();
-  const currentUser = getCurrentUser();
+  const [currentUser, setCurrentUser] = useState(() => getCurrentUser());
   const session = getSession();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
@@ -26,7 +26,6 @@ export default function ProfileEditScreen() {
 
   const [displayName, setDisplayName] = useState(currentUser?.display_name || '');
   const [bio, setBio] = useState(currentUser?.bio || '');
-  const [email, setEmail] = useState(currentUser?.email || '');
   const [saving, setSaving] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(currentUser?.avatar || null);
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
@@ -36,18 +35,33 @@ export default function ProfileEditScreen() {
   const avatarBusyRef = useRef(false);
   const aliveRef = useRef(true);
   const [error, setError] = useState('');
+
+  useFocusEffect(useCallback(() => {
+    setCurrentUser(getSession().scope ? getCurrentUser() : null);
+  }, []));
+
   useEffect(() => {
     aliveRef.current = true;
     const unsubscribe = onSessionChange(() => {
       const user = getSession().scope ? getCurrentUser() : null;
-      setDisplayName(user?.display_name || ''); setBio(user?.bio || ''); setEmail(user?.email || '');
-      setAvatarUrl(user?.avatar || null); setError(''); setSaving(false); setUploadingAvatar(false);
-      savingRef.current = false; avatarBusyRef.current = false; savedRef.current = false;
+      setCurrentUser(user);
+      setDisplayName(user?.display_name || '');
+      setBio(user?.bio || '');
+      setAvatarUrl(user?.avatar || null);
+      setError('');
+      setSaving(false);
+      setUploadingAvatar(false);
+      savingRef.current = false;
+      avatarBusyRef.current = false;
+      savedRef.current = false;
     });
     return () => { aliveRef.current = false; unsubscribe(); };
   }, []);
-  const changed = displayName !== (currentUser?.display_name || '') || bio !== (currentUser?.bio || '') ||
-    email !== (currentUser?.email || '') || avatarUrl !== (currentUser?.avatar || null);
+
+  const changed = displayName !== (currentUser?.display_name || '')
+    || bio !== (currentUser?.bio || '')
+    || avatarUrl !== (currentUser?.avatar || null);
+
   usePreventRemove(changed, ({ data }) => {
     if (!aliveRef.current || !isCurrentSession(session)) return;
     if (savedRef.current) { navigation.dispatch(data.action); return; }
@@ -69,7 +83,6 @@ export default function ProfileEditScreen() {
       const asset = result.assets[0];
       let att;
       if (Platform.OS === 'web') {
-        // Web: uri is a blob URL, need to convert to File object
         const resp = await fetch(asset.uri);
         if (!aliveRef.current || !isCurrentSession(session)) return;
         const blob = await resp.blob();
@@ -94,12 +107,12 @@ export default function ProfileEditScreen() {
       return;
     }
     savingRef.current = true;
-    setSaving(true); setError('');
+    setSaving(true);
+    setError('');
     try {
-      const data: Record<string, string> = {
+      const data: { display_name?: string; bio?: string; avatar?: string } = {
         display_name: displayName.trim(),
         bio: bio.trim(),
-        email: email.trim(),
       };
       if (avatarUrl) data.avatar = avatarUrl;
       const updated = await userApi.updateProfile(data);
@@ -123,12 +136,12 @@ export default function ProfileEditScreen() {
         {/* Avatar */}
         <View style={styles.avatarSection}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="更换头像" onPress={pickAvatar} activeOpacity={0.7} disabled={uploadingAvatar || saving}>
-              <View style={[styles.avatar, { backgroundColor: c.primaryLight, overflow: 'hidden' }]}>
-                <Text style={[styles.avatarText, { color: c.primary }]}>
-                  {(displayName || currentUser.username).charAt(0).toUpperCase()}
-                </Text>
-                {avatarUrl && avatarUrl !== failedAvatar && <Image source={buildImageSource(avatarUrl)} style={StyleSheet.absoluteFillObject} contentFit="cover" onError={() => setFailedAvatar(avatarUrl)} />}
-              </View>
+            <View style={[styles.avatar, { backgroundColor: c.primaryLight, overflow: 'hidden' }]}>
+              <Text style={[styles.avatarText, { color: c.primary }]}>
+                {(displayName || currentUser.email || '').charAt(0).toUpperCase()}
+              </Text>
+              {avatarUrl && avatarUrl !== failedAvatar && <Image source={buildImageSource(avatarUrl)} style={StyleSheet.absoluteFillObject} contentFit="cover" onError={() => setFailedAvatar(avatarUrl)} />}
+            </View>
             <View style={[styles.avatarBadge, { backgroundColor: c.primary }]}>
               {uploadingAvatar ? (
                 <ActivityIndicator size="small" color="#fff" />
@@ -137,7 +150,7 @@ export default function ProfileEditScreen() {
               )}
             </View>
           </TouchableOpacity>
-          <Text style={[styles.username, { color: c.textSecondary }]}>@{currentUser.username}</Text>
+          <Text style={[styles.emailCaption, { color: c.textSecondary }]}>{currentUser.email}</Text>
         </View>
 
         {/* Fields */}
@@ -146,29 +159,33 @@ export default function ProfileEditScreen() {
           <TextInput
             style={[styles.input, { borderColor: c.border, color: c.text }]}
             value={displayName}
-            accessibilityLabel="显示名称" editable={!saving}
+            accessibilityLabel="显示名称"
+            editable={!saving}
             onChangeText={setDisplayName}
             placeholder="输入显示名称"
             placeholderTextColor={c.textTertiary}
           />
 
-          <Text style={[styles.label, { color: c.textSecondary }]}>邮箱</Text>
-          <TextInput
-            style={[styles.input, { borderColor: c.border, color: c.text }]}
-            value={email}
-            accessibilityLabel="邮箱" editable={!saving}
-            onChangeText={setEmail}
-            placeholder="输入邮箱"
-            placeholderTextColor={c.textTertiary}
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
+          <Text style={[styles.label, { color: c.textSecondary }]}>登录邮箱</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="更换邮箱"
+            onPress={() => navigation.navigate('AccountSecurity')}
+            disabled={saving}
+            style={[styles.readonlyRow, { borderColor: c.border, backgroundColor: c.surfaceSecondary }]}
+          >
+            <Text style={[styles.readonlyValue, { color: c.textSecondary }]} numberOfLines={1}>{currentUser.email}</Text>
+            <Text style={{ color: c.primary, fontSize: 13, fontWeight: '500' }}>更换邮箱</Text>
+            <Ionicons name="chevron-forward" size={16} color={c.textTertiary} />
+          </TouchableOpacity>
 
           <Text style={[styles.label, { color: c.textSecondary }]}>个人简介</Text>
           <TextInput
             style={[styles.input, styles.bioInput, { borderColor: c.border, color: c.text }]}
             value={bio}
-            testID="profile-bio" accessibilityLabel="个人简介" editable={!saving}
+            testID="profile-bio"
+            accessibilityLabel="个人简介"
+            editable={!saving}
             onChangeText={setBio}
             placeholder="输入个人简介"
             placeholderTextColor={c.textTertiary}
@@ -178,7 +195,9 @@ export default function ProfileEditScreen() {
         </View>
 
         {!!error && <Text accessibilityRole="alert" style={{ color: c.danger, lineHeight: 22, marginTop: 12 }}>{error}</Text>}
-        <TouchableOpacity accessibilityRole="button"
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="保存"
           style={[styles.saveBtn, { backgroundColor: c.primary, opacity: saving || uploadingAvatar || !changed ? 0.5 : 1 }]}
           onPress={handleSave}
           disabled={saving || uploadingAvatar || !changed}
@@ -211,7 +230,7 @@ const styles = StyleSheet.create({
     borderWidth: 2, borderColor: '#fff',
   },
   avatarText: { color: '#fff', fontSize: 28, fontWeight: '700' },
-  username: { fontSize: 14, marginTop: 8 },
+  emailCaption: { fontSize: 14, marginTop: 8 },
   card: {
     borderRadius: UI.radius.card, padding: 16,
   },
@@ -220,6 +239,12 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderRadius: UI.radius.field,
     paddingHorizontal: 12, paddingVertical: 10, fontSize: 16,
   },
+  readonlyRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    borderWidth: 1, borderRadius: UI.radius.field,
+    paddingHorizontal: 12, minHeight: UI.touch,
+  },
+  readonlyValue: { flex: 1, fontSize: 15 },
   bioInput: { minHeight: 80 },
   saveBtn: {
     marginTop: 20, borderRadius: UI.radius.pill, minHeight: UI.touch,

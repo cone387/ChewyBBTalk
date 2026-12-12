@@ -29,7 +29,7 @@ def test_welcome_is_private_and_account_scoped(client):
     other = client.post(
         '/api/v1/bbtalk/auth/register',
         json={
-            'username': 'welcome-other',
+            'email': 'welcome-other@example.com',
             'password': 'another-password-2026',
         },
     ).json()
@@ -145,7 +145,7 @@ def test_welcome_backup_restores_to_new_account_without_overwriting(app, client)
         owner = db.get(User, app.state.owner_id)
         data = DataExporter(owner, db, app.state.settings).export_all()
         assert data['welcome'] == {'enabled': True, 'quotes': [quote(1)]}
-        target = User(username='welcome-import')
+        target = User(username='welcome-import', email='welcome-import@example.com')
         db.add(target)
         db.commit()
         import_data(db, app.state.settings, target, data)

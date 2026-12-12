@@ -18,6 +18,17 @@ def boolean(name, default=False):
     return os.getenv(name, str(default)).lower() in {'1', 'true', 'yes'}
 
 
+def optional_boolean(name: str) -> bool | None:
+    value = os.getenv(name)
+    if value is None or value.strip() == '':
+        return None
+    return value.strip().lower() in {'1', 'true', 'yes'}
+
+
+def default_email_code_enabled() -> bool:
+    return bool(os.getenv('EMAIL_HOST', '').strip()) or boolean('EMAIL_AUTH_ENABLED')
+
+
 def runtime_path(value):
     path = Path(value)
     return (path if path.is_absolute() else ROOT_DIR / path).resolve()
@@ -66,7 +77,12 @@ class Settings:
     cors_all: bool = field(default_factory=lambda: boolean('CORS_ORIGIN_ALLOW_ALL'))
     cors_credentials: bool = field(default_factory=lambda: boolean('CORS_ALLOW_CREDENTIALS', True))
     registration_enabled: bool = field(default_factory=lambda: boolean('REGISTRATION_ENABLED'))
-    recovery_enabled: bool = field(default_factory=lambda: boolean('PASSWORD_RECOVERY_ENABLED'))
+    email_code_enabled: bool = field(default_factory=default_email_code_enabled)
+    email_verification_required: bool = field(default=None)
+    recovery_enabled: bool = field(default=None)
+    email_code_rate: str = field(
+        default_factory=lambda: os.getenv('AUTH_EMAIL_CODE_RATE', '10/minute')
+    )
     login_rate: str = field(default_factory=lambda: os.getenv('AUTH_LOGIN_RATE', '30/minute'))
     registration_rate: str = field(
         default_factory=lambda: os.getenv('AUTH_REGISTRATION_RATE', '5/minute')
@@ -103,6 +119,18 @@ class Settings:
     cookie_secure: bool = field(default_factory=lambda: boolean('SESSION_COOKIE_SECURE'))
 
     def __post_init__(self):
+        if self.email_verification_required is None:
+            explicit_verification = optional_boolean('EMAIL_VERIFICATION_REQUIRED')
+            self.email_verification_required = (
+                explicit_verification
+                if explicit_verification is not None
+                else self.email_code_enabled
+            )
+        if self.recovery_enabled is None:
+            explicit_recovery = optional_boolean('PASSWORD_RECOVERY_ENABLED')
+            self.recovery_enabled = (
+                False if explicit_recovery is False else self.email_code_enabled
+            )
         self.data_dir = runtime_path(self.data_dir)
         self.media_root = runtime_path(self.media_root)
         self.secret_key = self.secret_key or secret_key(self.data_dir)

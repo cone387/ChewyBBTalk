@@ -93,7 +93,7 @@ it('refreshes once on 401 and retries with the new token', async () => {
 
 it('does not refresh failed login requests', async () => {
   fetchMock.mockResolvedValue(response(401));
-  await expect(apiClient.post('/auth/token/', { password: 'bad' })).rejects.toThrow('用户名或密码错误');
+  await expect(apiClient.post('/auth/token/', { password: 'bad' })).rejects.toThrow('邮箱或密码错误');
   expect(refreshAccessToken).not.toHaveBeenCalled();
 });
 
@@ -125,6 +125,16 @@ it('reports a network failure on the refreshed request', async () => {
 it.each(['error', 'message'])('preserves structured server %s and conflict metadata', async (field) => {
   fetchMock.mockResolvedValue(response(409, { [field]: 'changed remotely', code: 'conflict', current: { revision: 2 } }));
   await expect(apiClient.patch('/items/', {})).rejects.toMatchObject({ message: 'changed remotely', status: 409, code: 'conflict', current: { revision: 2 } });
+});
+
+it('preserves retryAfter metadata on 429 rate-limited responses', async () => {
+  fetchMock.mockResolvedValue(response(429, { error: '发送过于频繁', code: 'rate_limited', retry_after: 42 }));
+  await expect(apiClient.post('/api/v1/bbtalk/user/email/send-code', {})).rejects.toMatchObject({
+    message: '发送过于频繁',
+    status: 429,
+    code: 'rate_limited',
+    retryAfter: 42,
+  });
 });
 
 it('falls back to status when the error body is not JSON', async () => {

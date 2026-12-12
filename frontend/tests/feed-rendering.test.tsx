@@ -10,7 +10,7 @@ import tag from '../src/store/slices/tagSlice'
 
 const api = vi.hoisted(() => ({ getBBTalks: vi.fn(), getTags: vi.fn() }))
 vi.mock('../src/services/api', () => ({ bbtalkApi: api, tagApi: api }))
-vi.mock('../src/services/auth', () => ({ getCurrentUser: () => ({ id: 1, username: 'reader' }) }))
+vi.mock('../src/services/auth', () => ({ getCurrentUser: () => ({ id: 1, username: 'u_reader', email: 'reader@example.com' }) }))
 vi.mock('../src/components/BBTalkEditor', () => ({ default: () => <div>Composer</div> }))
 vi.mock('../src/components/MarkdownRenderer', async importOriginal => {
   const actual = await importOriginal<typeof import('../src/components/MarkdownRenderer')>()

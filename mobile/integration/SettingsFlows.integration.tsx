@@ -38,11 +38,19 @@ jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({
 jest.mock('@react-native-community/slider', () => 'Slider');
 jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('../src/services/auth', () => ({
-  getCurrentUser: () => ({ id: 1, username: 'review', display_name: '原名称', bio: '原简介', email: 'old@example.com' }),
+  getCurrentUser: () => ({ id: 1, username: 'u_review', display_name: '原名称', bio: '原简介', email: 'old@example.com' }),
   updateCachedUser: jest.fn(),
   logout: jest.fn(),
 }));
-jest.mock('../src/services/api/userApi', () => ({ userApi: { updateProfile: jest.fn(), deleteAccount: jest.fn(), changePassword: jest.fn() } }));
+jest.mock('../src/services/api/userApi', () => ({
+  userApi: {
+    updateProfile: jest.fn(),
+    deleteAccount: jest.fn(),
+    changePassword: jest.fn(),
+    sendChangeEmailCode: jest.fn(),
+    confirmChangeEmail: jest.fn(),
+  },
+}));
 jest.mock('../src/services/pendingMedia', () => ({ removeAccountDrafts: jest.fn() }));
 jest.mock('../src/services/api/tagApi', () => ({ tagApi: { getTags: jest.fn(), updateTag: jest.fn(), reorder: jest.fn() } }));
 jest.mock('../src/services/api/apiClient', () => ({ apiClient: { get: jest.fn(), post: jest.fn() } }));
@@ -57,18 +65,19 @@ const tags = [
 ];
 beforeEach(async () => { jest.clearAllMocks(); clearSession(); setSession('https://preview.test', 1); setHistoryLocked(false); setHistoryPrivacyReady(true); await AsyncStorage.clear(); });
 
-test('profile clearing sends empty fields and a failed save retains the form', async () => {
+test('profile clearing sends empty bio without email and a failed save retains the form', async () => {
   (userApi.updateProfile as jest.Mock).mockRejectedValueOnce(new Error('网络中断')).mockResolvedValueOnce({});
   const screen = render(<ProfileEditScreen />);
-  fireEvent.changeText(screen.getByLabelText('邮箱'), '');
+  expect(screen.queryByLabelText('邮箱')).toBeNull();
+  expect(screen.getAllByText('old@example.com').length).toBeGreaterThanOrEqual(1);
   fireEvent.changeText(screen.getByLabelText('个人简介'), '');
   fireEvent.press(screen.getByText('保存'));
   await screen.findByText('网络中断');
   expect(mockGoBack).not.toHaveBeenCalled();
-  expect(screen.getByLabelText('邮箱').props.value).toBe('');
+  expect(screen.getByLabelText('个人简介').props.value).toBe('');
   fireEvent.press(screen.getByText('保存'));
   await waitFor(() => expect(mockGoBack).toHaveBeenCalledTimes(1));
-  expect(userApi.updateProfile).toHaveBeenLastCalledWith({ display_name: '原名称', bio: '', email: '' });
+  expect(userApi.updateProfile).toHaveBeenLastCalledWith({ display_name: '原名称', bio: '' });
 });
 
 test('tag loading failure is distinct from empty data and can be retried', async () => {
@@ -119,17 +128,24 @@ test('failed privacy writes preserve saved settings and report failure', async (
   expect(screen.getByLabelText('锁定时允许新建')).toBeDisabled();
 });
 
-test('existing recovery code flow allows entering a username and submitting it', async () => {
-  (publicAuthRequest as jest.Mock).mockResolvedValue({ password_recovery_enabled: true, message: '完成' });
+test('email-only password recovery flow sends reset_password code and resets password', async () => {
+  (publicAuthRequest as jest.Mock).mockImplementation((path: string) =>
+    path === 'policy'
+      ? Promise.resolve({ password_recovery_enabled: true })
+      : Promise.resolve({ message: '密码已重置，请使用新密码登录', cooldown_seconds: 60 }));
   const screen = render(<PasswordRecoveryScreen />);
-  fireEvent.press(await screen.findByText('已有恢复码'));
-  expect(screen.getByLabelText('用户名').props.editable).toBe(true);
-  fireEvent.changeText(screen.getByLabelText('用户名'), 'review');
-  fireEvent.changeText(screen.getByLabelText('恢复码'), '123456');
+  const emailInput = await screen.findByLabelText('账号邮箱');
+  expect(screen.queryByLabelText('用户名')).toBeNull();
+  expect(emailInput.props.editable).toBe(true);
+  fireEvent.changeText(emailInput, 'review@example.com');
+  fireEvent.press(screen.getByText('获取验证码'));
+  await waitFor(() => expect(publicAuthRequest).toHaveBeenCalledWith('email-code/send', { email: 'review@example.com', purpose: 'reset_password' }));
+  fireEvent.changeText(screen.getByLabelText('验证码'), '123456');
   fireEvent.changeText(screen.getByLabelText('新密码'), 'password-2026');
+  fireEvent.changeText(screen.getByLabelText('确认新密码'), 'password-2026');
   fireEvent.press(screen.getByText('重置密码'));
   await screen.findByText('返回登录');
-  expect(publicAuthRequest).toHaveBeenLastCalledWith('password/confirm', { username: 'review', code: '123456', new_password: 'password-2026' });
+  expect(publicAuthRequest).toHaveBeenLastCalledWith('password/reset', { email: 'review@example.com', code: '123456', new_password: 'password-2026' });
 });
 
 test('manual update failure is never reported as latest version', async () => {
@@ -142,9 +158,16 @@ test('manual update failure is never reported as latest version', async () => {
 });
 
 test('account deletion failure retains the confirmation and password for retry', async () => {
+  (publicAuthRequest as jest.Mock).mockResolvedValue({
+    registration_enabled: true,
+    email_code_enabled: true,
+    email_verification_required: true,
+    password_recovery_enabled: true,
+  });
   (userApi.deleteAccount as jest.Mock).mockRejectedValue(new Error('服务不可用'));
   const onLogout = jest.fn();
   const screen = render(<AccountSecurityScreen onLogout={onLogout} />);
+  await screen.findByText('获取验证码');
   fireEvent.press(screen.getByLabelText('删除账号'));
   await act(async () => (xConfirm as jest.Mock).mock.calls[0][2]());
   fireEvent.changeText(screen.getByPlaceholderText('输入密码'), 'password-2026');

@@ -16,10 +16,12 @@ from core.config import Settings
 from database.session import database
 from database.upgrade import upgrade
 from models import BBTalk, Comment, StorageConfig, Tag, User, now
+from services.email_codes import normalize_email, validate_email
 from services.security import create_user, encrypt_secret
 
 
-def initial_credential(settings, username):
+def initial_credential(settings, email):
+    normalized_email = normalize_email(email)
     directory = settings.data_dir / 'credentials'
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     if directory.is_symlink():
@@ -55,8 +57,16 @@ def initial_credential(settings, username):
         if os.name != 'nt':
             path.chmod(0o600)
         saved = json.loads(path.read_text(encoding='utf8'))
+        has_matching_email = (
+            'email' in saved and normalize_email(saved.get('email', '')) == normalized_email
+        )
+        has_legacy_username = (
+            'email' not in saved
+            and isinstance(saved.get('username'), str)
+            and bool(saved['username'].strip())
+        )
         if (
-            saved.get('username') != username
+            (not has_matching_email and not has_legacy_username)
             or not isinstance(saved.get('password'), str)
             or len(saved['password']) < 24
         ):
@@ -64,28 +74,30 @@ def initial_credential(settings, username):
         return saved['password'], path
     password = secrets.token_urlsafe(32)
     with os.fdopen(descriptor, 'w', encoding='utf8') as output:
-        json.dump({'username': username, 'password': password}, output)
+        json.dump({'email': normalized_email, 'password': password}, output)
         output.flush()
         os.fsync(output.fileno())
     return password, path
 
 
 def initialize(db, settings):
-    username = os.getenv('ADMIN_USERNAME', 'admin')
-    if not db.scalar(select(User).where(User.username == username)):
+    admin_email = validate_email((os.getenv('ADMIN_EMAIL') or '').strip() or 'admin@example.com')
+    existing_admin = db.scalar(
+        select(User).where((User.email == admin_email) | (User.is_superuser.is_(True))).limit(1)
+    )
+    if not existing_admin:
         password, path = os.getenv('ADMIN_PASSWORD', ''), None
         if not password:
-            password, path = initial_credential(settings, username)
+            password, path = initial_credential(settings, admin_email)
         create_user(
             db,
-            username,
+            admin_email,
             password,
-            email=os.getenv('ADMIN_EMAIL', 'admin@example.com'),
             is_staff=True,
             is_superuser=True,
         )
         db.commit()
-        print(f'已创建管理员: {username}')
+        print(f'已创建管理员: {admin_email}')
         if path:
             print(f'初始密码已保存到受限文件: {path}')
     else:
@@ -95,12 +107,20 @@ def initialize(db, settings):
 
 
 def initialize_demo(db, settings):
-    user = db.scalar(select(User).where(User.username == 'demo'))
+    user = db.scalar(
+        select(User).where((User.email == 'demo@example.com') | (User.username == 'demo'))
+    )
     if user:
         return user
     from cli.seed_data import DEMO_BBTALKS, DEMO_COMMENTS, DEMO_TAGS
 
-    user = create_user(db, 'demo', 'demo123', email='demo@example.com', display_name='Demo User')
+    user = create_user(
+        db,
+        'demo@example.com',
+        'demo123',
+        username='demo',
+        display_name='Demo User',
+    )
     tags = {row['name']: Tag(user_id=user.id, **row) for row in DEMO_TAGS}
     db.add_all(tags.values())
     records = []
@@ -150,8 +170,8 @@ def main(argv=None):
     backup.add_argument('--output-dir')
     backup.add_argument('--dry-run', action='store_true')
     user_parser = commands.add_parser('create-user')
-    user_parser.add_argument('username')
-    user_parser.add_argument('--email', default='')
+    user_parser.add_argument('email')
+    user_parser.add_argument('--display-name', default='')
     user_parser.add_argument('--admin', action='store_true')
     options = parser.parse_args(argv)
     if options.command == 'serve':
@@ -191,9 +211,9 @@ def main(argv=None):
             elif options.command == 'create-user':
                 create_user(
                     db,
-                    options.username,
+                    options.email,
                     getpass.getpass('密码: '),
-                    email=options.email,
+                    display_name=options.display_name,
                     is_staff=options.admin,
                     is_superuser=options.admin,
                 )

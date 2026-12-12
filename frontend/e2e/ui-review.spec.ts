@@ -1,11 +1,11 @@
 import { test, expect, type Page } from '@playwright/test'
 
 async function login(page: Page) {
-  const username = `ui_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+  const email = `ui_${Date.now()}_${Math.random().toString(36).slice(2, 7)}@example.com`
   const password = 'ui-review-2026'
-  expect((await page.request.post('/api/v1/bbtalk/auth/register', { data: { username, password } })).status()).toBe(201)
+  expect((await page.request.post('/api/v1/bbtalk/auth/register', { data: { email, password } })).status()).toBe(201)
   await page.goto('/login')
-  await page.getByPlaceholder('请输入用户名').fill(username)
+  await page.getByPlaceholder('请输入邮箱').fill(email)
   await page.getByPlaceholder('请输入密码').fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByLabel('记录内容')).toBeVisible()

@@ -42,7 +42,7 @@ it.each(['compose:get-draft', 'compose:clear-draft', 'compose:save-draft'])('rej
 it('switches servers by cancelling pending browser login and invalidating credentials first', () => {
   call('settings:save-server', 'https://b.example/');
   expect(state.cancel).toHaveBeenCalledTimes(1); expect(state.logout).toHaveBeenCalledTimes(1);
-  expect(state.data.auth).toEqual({ apiUrl: 'https://b.example', username: '' });
+  expect(state.data.auth).toEqual({ apiUrl: 'https://b.example', email: '', displayName: '' });
   expect(state.data['general.webUrl']).toBe('https://b.example');
   expect(state.emit).toHaveBeenCalledWith('change', { status: 'signedOut' });
 });

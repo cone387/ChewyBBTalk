@@ -45,7 +45,7 @@ def test_existing_database_password_jwt_blacklist_secrets_and_relations(tmp_path
         with TestClient(app) as client:
             result = client.post(
                 '/api/v1/bbtalk/auth/token',
-                json={'username': 'legacy-user', 'password': 'legacy-password-2026'},
+                json={'email': 'legacy@example.com', 'password': 'legacy-password-2026'},
             )
             assert result.status_code == 200, result.text
             client.headers['Authorization'] = 'Bearer ' + result.json()['access']
@@ -344,7 +344,8 @@ def test_credentials_upgrade_resumes_after_committed_ddl(tmp_path):
         with app.state.engine.begin() as connection:
             connection.execute(text("UPDATE alembic_version SET version_num='0003_native_schema'"))
         with Session(app.state.engine) as session:
-            session.add(User(id=1, username='retry'))
+            session.add(User(id=1, username='retry-1', email='retry1@example.com'))
+            session.add(User(id=2, username='retry-2', email='retry2@example.com'))
             session.flush()
             digest = base64.b64encode(
                 hashlib.pbkdf2_hmac('sha256', b'password', b'salt', 100)
@@ -360,10 +361,13 @@ def test_credentials_upgrade_resumes_after_committed_ddl(tmp_path):
                     'digest': digest,
                 }
             )
-            for identity_id, value in ((1, credential), (2, converted)):
+            for identity_id, user_id, value in ((1, 1, credential), (2, 2, converted)):
                 session.add(
                     Identity(
-                        id=identity_id, user_id=1, identifier=str(identity_id), credential=value
+                        id=identity_id,
+                        user_id=user_id,
+                        identifier=f'retry{user_id}@example.com',
+                        credential=value,
                     )
                 )
             session.commit()

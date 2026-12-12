@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from core.errors import APIError
-from models import Identity, PasswordRecovery, User, now
+from models import EmailCode, Identity, User, now
 from services.security import (
     Limiter,
     decrypt_secret,
@@ -133,23 +133,23 @@ def test_registration_policy_duplicates_and_credentials(app, client):
     app.state.settings.registration_enabled = False
     assert (
         client.post(
-            BASE + '/auth/register', json={'username': 'new', 'password': 'new'}
+            BASE + '/auth/register', json={'email': 'new@example.com', 'password': 'Strong-Password-2026'}
         ).status_code
         == 403
     )
     app.state.settings.registration_enabled = True
     for payload in (
         {},
-        {'username': 'owner', 'password': 'duplicate'},
-        {'username': ' ', 'password': 'x'},
+        {'email': 'owner@example.com', 'password': 'duplicate-password'},
+        {'email': 'not-an-email', 'password': 'Strong-Password-2026'},
     ):
         assert client.post(BASE + '/auth/register', json=payload).status_code == 400
+    assert client.post(BASE + '/auth/token', json={}).status_code == 400
     for payload in (
-        {},
-        {'username': 'owner', 'password': 'wrong'},
-        {'username': 'missing', 'password': 'wrong'},
+        {'email': 'owner@example.com', 'password': 'wrong'},
+        {'email': 'missing@example.com', 'password': 'wrong'},
     ):
-        assert client.post(BASE + '/auth/token', json=payload).status_code == 400
+        assert client.post(BASE + '/auth/token', json=payload).status_code == 401
     assert client.post(BASE + '/auth/token/revoke', json={}).status_code == 400
     assert (
         client.post(
@@ -166,7 +166,7 @@ def test_password_change_revokes_access_refresh_and_sessions(app, client):
     with TestClient(app) as browser:
         assert (
             browser.post(
-                BASE + '/auth/login', json={'username': 'owner', 'password': 'test-password-2026'}
+                BASE + '/auth/login', json={'email': 'owner@example.com', 'password': 'test-password-2026'}
             ).status_code
             == 200
         )
@@ -201,37 +201,42 @@ def test_password_change_revokes_access_refresh_and_sessions(app, client):
         )
         assert (
             browser.post(
-                BASE + '/auth/token', json={'username': 'owner', 'password': 'a-good-new-password'}
+                BASE + '/auth/token', json={'email': 'owner@example.com', 'password': 'a-good-new-password'}
             ).status_code
             == 200
         )
 
 
 def test_recovery_single_use_disabled_mail_failure_and_non_enumeration(app, client):
-    payload = {'username': 'owner', 'email': 'owner@example.com'}
-    assert client.post(BASE + '/auth/password/request', json=payload).status_code == 503
+    payload = {'email': 'owner@example.com', 'purpose': 'reset_password'}
+    assert client.post(BASE + '/auth/email-code/send', json=payload).status_code == 503
+    app.state.settings.email_code_enabled = True
     app.state.settings.recovery_enabled = True
     sent = []
-    app.state.send_recovery_email = lambda email, code: sent.append((email, code))
-    first = client.post(BASE + '/auth/password/request', json=payload)
+    app.state.send_email = lambda email, subject, body: sent.append((email, subject, body))
+    first = client.post(BASE + '/auth/email-code/send', json=payload)
     unknown = client.post(
-        BASE + '/auth/password/request', json={'username': 'missing', 'email': 'owner@example.com'}
+        BASE + '/auth/email-code/send',
+        json={'email': 'missing@example.com', 'purpose': 'reset_password'},
     )
     assert first.json() == unknown.json()
     assert len(sent) == 1
-    confirm = {'username': 'owner', 'code': sent[0][1], 'new_password': 'recovered-password-2026'}
+    import re
+
+    code = re.search(r'(\d{6})', sent[0][2]).group(1)
+    confirm = {'email': 'owner@example.com', 'code': code, 'new_password': 'recovered-password-2026'}
     assert (
-        client.post(BASE + '/auth/password/confirm', json={**confirm, 'code': 'x' * 32}).status_code
+        client.post(BASE + '/auth/password/reset', json={**confirm, 'code': '000000' if code != '000000' else '999999'}).status_code
         == 400
     )
-    assert client.post(BASE + '/auth/password/confirm', json=confirm).status_code == 200
-    assert client.post(BASE + '/auth/password/confirm', json=confirm).status_code == 400
+    assert client.post(BASE + '/auth/password/reset', json=confirm).status_code == 200
+    assert client.post(BASE + '/auth/password/reset', json=confirm).status_code == 400
     assert client.get(BASE + '/user/me').status_code == 401
-    app.state.send_recovery_email = lambda *_: (_ for _ in ()).throw(OSError('smtp'))
+    app.state.send_email = lambda *_: (_ for _ in ()).throw(OSError('smtp'))
     client.headers.pop('Authorization')
-    assert client.post(BASE + '/auth/password/request', json=payload).status_code == 200
+    assert client.post(BASE + '/auth/email-code/send', json=payload).status_code == 503
     with app.state.sessions() as db:
-        assert db.scalar(select(PasswordRecovery)) is None
+        assert db.scalar(select(EmailCode)) is None
 
 
 def test_admin_authorization_csrf_and_privilege_revocation(app, client):
@@ -240,7 +245,7 @@ def test_admin_authorization_csrf_and_privilege_revocation(app, client):
         assert 'login' in str(admin.get('/admin/').url)
         assert (
             admin.post(
-                '/admin/login', data={'username': 'owner', 'password': 'test-password-2026'}
+                '/admin/login', data={'username': 'owner@example.com', 'password': 'test-password-2026'}
             ).status_code
             == 403
         )
@@ -250,7 +255,7 @@ def test_admin_authorization_csrf_and_privilege_revocation(app, client):
             db.commit()
         response = admin.post(
             '/admin/login',
-            data={'username': 'owner', 'password': 'test-password-2026'},
+            data={'username': 'owner@example.com', 'password': 'test-password-2026'},
             headers={'Origin': 'http://testserver'},
         )
         assert response.status_code == 200, response.text
@@ -279,23 +284,23 @@ def test_account_deletion_cascades_and_preserves_other_users(app, client):
 
 
 def test_smtp_tls_ssl_and_optional_credentials(monkeypatch):
-    from services.accounts import send_recovery_email
+    from services.email_codes import send_email
 
     monkeypatch.setenv('EMAIL_HOST', 'smtp.example.com')
     monkeypatch.setenv('EMAIL_HOST_USER', 'mailer')
     monkeypatch.setenv('EMAIL_HOST_PASSWORD', 'mail-secret')
     monkeypatch.setenv('EMAIL_USE_SSL', 'false')
     monkeypatch.setenv('EMAIL_USE_TLS', 'true')
-    with patch('services.accounts.smtplib.SMTP') as smtp:
-        send_recovery_email('person@example.com', 'recovery-code')
+    with patch('services.email_codes.smtplib.SMTP') as smtp:
+        send_email('person@example.com', 'BBTalk Verification', 'Code: 123456')
         server = smtp.return_value.__enter__.return_value
         server.starttls.assert_called_once()
         server.login.assert_called_once_with('mailer', 'mail-secret')
         assert server.send_message.call_args.args[0]['To'] == 'person@example.com'
     monkeypatch.setenv('EMAIL_USE_SSL', 'true')
     monkeypatch.delenv('EMAIL_HOST_USER')
-    with patch('services.accounts.smtplib.SMTP_SSL') as smtp:
-        send_recovery_email('person@example.com', 'recovery-code')
+    with patch('services.email_codes.smtplib.SMTP_SSL') as smtp:
+        send_email('person@example.com', 'BBTalk Verification', 'Code: 123456')
         server = smtp.return_value.__enter__.return_value
         server.starttls.assert_not_called()
         server.login.assert_not_called()
@@ -305,7 +310,7 @@ def test_revoke_cannot_revoke_another_users_token(app, client):
     from services.security import token_pair
 
     with app.state.sessions() as db:
-        other = User(username='other-token')
+        other = User(username='other-token', email='other-token@example.com')
         db.add(other)
         db.flush()
         tokens = token_pair(db, other, app.state.settings)
@@ -344,7 +349,7 @@ def test_sessions_replace_expire_and_reject_inactive_users(app):
     from services.security import digest
 
     with TestClient(app) as browser:
-        credentials = {'username': 'owner', 'password': 'test-password-2026'}
+        credentials = {'email': 'owner@example.com', 'password': 'test-password-2026'}
         browser.post(BASE + '/auth/login', json=credentials)
         first = browser.cookies['cb_session']
         browser.post(BASE + '/auth/login', json=credentials)
@@ -364,7 +369,7 @@ def test_sessions_replace_expire_and_reject_inactive_users(app):
 
 def test_admin_denial_and_logout(app):
     with TestClient(app) as browser:
-        credentials = {'username': 'owner', 'password': 'test-password-2026'}
+        credentials = {'username': 'owner@example.com', 'password': 'test-password-2026'}
         assert (
             browser.post(
                 '/admin/login', data=credentials, headers={'Origin': 'http://testserver'}

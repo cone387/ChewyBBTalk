@@ -9,7 +9,9 @@ import tagReducer from '../src/store/slices/tagSlice';
 import type { BBTalk, Tag } from '../src/types';
 
 const boundary = vi.hoisted(() => ({
-  user: { id: 1, username: 'alice', display_name: 'Alice' } as { id: number; username: string; display_name: string } | null,
+  user: { id: 1, username: 'u_alice', email: 'alice@example.com', display_name: 'Alice' } as {
+    id: number; username: string; email: string; display_name: string;
+  } | null,
   navigate: vi.fn(), privacy: false, activate: vi.fn(),
   drag: null as null | { active: { id: string }; over: { id: string } | null },
   dragging: false,
@@ -94,7 +96,7 @@ const realLocation = window.location;
 beforeEach(() => {
   vi.resetAllMocks();
   localStorage.clear();
-  boundary.user = { id: 1, username: 'alice', display_name: 'Alice' };
+  boundary.user = { id: 1, username: 'u_alice', email: 'alice@example.com', display_name: 'Alice' };
   boundary.privacy = false;
   boundary.drag = null;
   boundary.dragging = false;
@@ -213,7 +215,7 @@ describe('BBTalkPage focus refresh guards', () => {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
     expect(api.getBBTalks.mock.calls.length).toBe(before);
     view.unmount();
-    boundary.user = { id: 1, username: 'alice', display_name: 'Alice' };
+    boundary.user = { id: 1, username: 'u_alice', email: 'alice@example.com', display_name: 'Alice' };
   });
 });
 
@@ -228,7 +230,7 @@ describe('BBTalkPage header and navigation extras', () => {
     await screen.findByText('第一条');
     expect(screen.queryByTitle('Alice')).toBeNull();
     second.unmount();
-    boundary.user = { id: 1, username: 'alice', display_name: 'Alice' };
+    boundary.user = { id: 1, username: 'u_alice', email: 'alice@example.com', display_name: 'Alice' };
   });
 
   it('offers a shortcut to the remaining tags beyond the first six', async () => {

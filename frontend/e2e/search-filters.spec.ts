@@ -1,12 +1,12 @@
 import { test, expect, type Page } from '@playwright/test'
 
 async function setup(page: Page) {
-  const username = `search_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+  const email = `search_${Date.now()}_${Math.random().toString(36).slice(2, 7)}@example.com`
   const password = 'search-regression-2026'
-  const registration = await page.request.post('/api/v1/bbtalk/auth/register', { data: { username, password } })
+  const registration = await page.request.post('/api/v1/bbtalk/auth/register', { data: { email, password } })
   expect(registration.status()).toBe(201)
   await page.goto('/login')
-  await page.getByPlaceholder('请输入用户名').fill(username)
+  await page.getByPlaceholder('请输入邮箱').fill(email)
   await page.getByPlaceholder('请输入密码').fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByPlaceholder('你要BB什么？')).toBeVisible()

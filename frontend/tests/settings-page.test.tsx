@@ -4,7 +4,7 @@ import SettingsPage from '../src/pages/SettingsPage';
 
 const auth = vi.hoisted(() => ({
   logout: vi.fn(),
-  user: null as { id: number; username: string; display_name: string; email?: string; avatar?: string } | null,
+  user: null as { id: number; username?: string; display_name: string; email: string; avatar?: string } | null,
 }));
 const boundary = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock('../src/services/auth', () => ({ getCurrentUser: () => auth.user, logout: auth.logout }));
@@ -12,7 +12,7 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => boundary.navigate }));
 
 beforeEach(() => {
   vi.resetAllMocks();
-  auth.user = { id: 1, username: 'alice', display_name: '爱丽丝', email: 'alice@example.com' };
+  auth.user = { id: 1, username: 'u_alice', display_name: '爱丽丝', email: 'alice@example.com' };
   auth.logout.mockResolvedValue(undefined);
 });
 afterEach(() => cleanup());
@@ -23,23 +23,31 @@ describe('profile card', () => {
     expect(screen.getByText('爱丽丝')).toBeTruthy();
     expect(screen.getByText('alice@example.com')).toBeTruthy();
     expect(screen.getByText('爱')).toBeTruthy();
+    expect(screen.queryByText('@u_alice')).toBeNull();
     expect(screen.queryByRole('img')).toBeNull();
   });
 
-  it('renders a photo avatar and falls back to the handle', () => {
-    auth.user = { id: 2, username: 'bob', display_name: '', avatar: '/avatar.png' };
+  it('renders a photo avatar and falls back to the email when display name is empty', () => {
+    auth.user = { id: 2, username: 'u_bob', display_name: '', email: 'bob@example.com', avatar: '/avatar.png' };
     render(<SettingsPage />);
     expect(screen.getByRole('img').getAttribute('src')).toBe('/avatar.png');
-    expect(screen.getByText('bob')).toBeTruthy();
-    expect(screen.getByText('@bob')).toBeTruthy();
+    expect(screen.getByText('bob@example.com')).toBeTruthy();
+    expect(screen.queryByText('@u_bob')).toBeNull();
   });
 
-  it('uses the username initial when neither photo nor display name is available', () => {
-    auth.user = { id: 3, username: 'carol', display_name: '' };
+  it('uses the email initial when neither photo nor display name is available', () => {
+    auth.user = { id: 3, username: 'u_carol', display_name: '', email: 'carol@example.com' };
     render(<SettingsPage />);
     expect(screen.getByText('C')).toBeTruthy();
-    expect(screen.getByText('carol')).toBeTruthy();
-    expect(screen.getByText('@carol')).toBeTruthy();
+    expect(screen.getByText('carol@example.com')).toBeTruthy();
+    expect(screen.queryByText('@u_carol')).toBeNull();
+  });
+
+  it('falls back to a generic account label if email and display name are both empty', () => {
+    auth.user = { id: 4, username: 'u_anon', display_name: '', email: '' };
+    render(<SettingsPage />);
+    expect(screen.getByText('账户')).toBeTruthy();
+    expect(screen.getByText('账')).toBeTruthy();
   });
 
   it('hides account surfaces for signed-out visitors', () => {

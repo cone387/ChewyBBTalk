@@ -34,7 +34,8 @@ export interface UpdateState {
 }
 export interface AuthState {
   status: 'restoring' | 'authenticated' | 'offline' | 'expired' | 'signed-out';
-  username: string;
+  email: string;
+  displayName: string;
   apiUrl: string;
   persistent: boolean;
 }
@@ -157,7 +158,7 @@ export interface AuthApi {
   getState(): Promise<AuthState>;
   restore(): Promise<boolean>;
   onStateChanged(cb: (state: AuthState) => void): () => void;
-  login(username: string, password: string, apiUrl?: string): Promise<{ ok: boolean; error?: string }>;
+  login(email: string, password: string, apiUrl?: string): Promise<{ ok: boolean; error?: string }>;
   logout(): Promise<void>;
   getAccessToken(): Promise<string | null>;
   getValidAccessToken(): Promise<string | null>;

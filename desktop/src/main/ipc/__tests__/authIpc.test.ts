@@ -46,8 +46,8 @@ it.each([
 });
 
 it('forwards credentials through the login handler', () => {
-  call('auth:login', 'alice', 'hunter2', 'https://server.test');
-  expect(state.login).toHaveBeenCalledWith('alice', 'hunter2', 'https://server.test');
+  call('auth:login', 'alice@example.com', 'hunter2', 'https://server.test');
+  expect(state.login).toHaveBeenCalledWith('alice@example.com', 'hunter2', 'https://server.test');
 });
 
 it('cancels pending browser logins when logging out', () => {
@@ -60,7 +60,7 @@ it('broadcasts auth changes to every open window', () => {
   const first = { webContents: { send: vi.fn() } };
   const second = { webContents: { send: vi.fn() } };
   state.windows = [first, second];
-  const broadcast = { status: 'authenticated', username: 'alice' };
+  const broadcast = { status: 'authenticated', email: 'alice@example.com', displayName: 'Alice' };
   state.emitAuth(broadcast);
   expect(first.webContents.send).toHaveBeenCalledWith('auth:state-changed', broadcast);
   expect(second.webContents.send).toHaveBeenCalledWith('auth:state-changed', broadcast);

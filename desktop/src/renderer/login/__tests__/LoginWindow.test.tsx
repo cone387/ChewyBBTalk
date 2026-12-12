@@ -66,7 +66,7 @@ it('shows the server url from the compose settings and hides password fields', a
   await mount();
   expect(q('#server')[0].value).toBe('https://server.test');
   expect(text('.login-submit')).toBe('通过浏览器登录');
-  expect(q('[aria-label=用户名]')).toHaveLength(0);
+  expect(q('[aria-label=邮箱]')).toHaveLength(0);
   expect(q('[aria-label=密码]')).toHaveLength(0);
   expect(q('.login-error')).toHaveLength(0);
 });
@@ -139,20 +139,22 @@ it('marks the pending state and offers cancellation while the browser waits', as
 it('toggles password mode, validates credentials, and submits the form', async () => {
   await mount();
   await act(() => dom.dispatch(q('.login-secondary')[0], { type: 'click' }));
-  const username = q('[aria-label=用户名]')[0];
+  const email = q('[aria-label=邮箱]')[0];
   const password = q('[aria-label=密码]')[0];
-  expect(username).toBeDefined();
+  expect(email).toBeDefined();
+  expect(email.type).toBe('email');
+  expect(email.attributes.get('autoComplete') ?? email.attributes.get('autocomplete')).toBe('email');
   expect(password.type).toBe('password');
   const submit = q('.login-submit')[1];
   expect(submit.disabled).toBe(true);
-  username.value = 'alice';
-  await act(() => dom.dispatch(username, { type: 'input', target: username }));
+  email.value = 'alice@example.com';
+  await act(() => dom.dispatch(email, { type: 'input', target: email }));
   expect(submit.disabled).toBe(true);
   password.value = 'secret';
   await act(() => dom.dispatch(password, { type: 'input', target: password }));
   expect(submit.disabled).toBe(false);
   await act(() => dom.dispatch(submit, { type: 'click' }));
-  expect(desktop.auth.login).toHaveBeenCalledWith('alice', 'secret', 'https://server.test');
+  expect(desktop.auth.login).toHaveBeenCalledWith('alice@example.com', 'secret', 'https://server.test');
   expect(text('[role=status].login-success')).toBe('登录成功');
 });
 
@@ -169,14 +171,14 @@ it('ignores plain typing on the password field', async () => {
 it('submits the password form with Enter', async () => {
   await mount();
   await act(() => dom.dispatch(q('.login-secondary')[0], { type: 'click' }));
-  const username = q('[aria-label=用户名]')[0];
+  const email = q('[aria-label=邮箱]')[0];
   const password = q('[aria-label=密码]')[0];
-  username.value = 'bob';
-  await act(() => dom.dispatch(username, { type: 'input', target: username }));
+  email.value = 'bob@example.com';
+  await act(() => dom.dispatch(email, { type: 'input', target: email }));
   password.value = 'pw';
   await act(() => dom.dispatch(password, { type: 'input', target: password }));
   await act(() => dom.dispatch(password, { type: 'keydown', key: 'Enter', nativeEvent: { isComposing: false } }));
-  expect(desktop.auth.login).toHaveBeenCalledWith('bob', 'pw', 'https://server.test');
+  expect(desktop.auth.login).toHaveBeenCalledWith('bob@example.com', 'pw', 'https://server.test');
 });
 
 it('collapses the password form when toggled again', async () => {
@@ -185,5 +187,5 @@ it('collapses the password form when toggled again', async () => {
   expect(q('[aria-label=密码]')).toHaveLength(1);
   await act(() => dom.dispatch(q('.login-secondary')[0], { type: 'click' }));
   expect(q('[aria-label=密码]')).toHaveLength(0);
-  expect(text('.login-secondary')).toBe('使用账号密码（兼容旧服务器）');
+  expect(text('.login-secondary')).toBe('使用邮箱密码登录');
 });

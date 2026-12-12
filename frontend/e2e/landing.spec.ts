@@ -69,11 +69,11 @@ test('fixed product URL is independent of authentication and respects reduced mo
 })
 
 test('signed-in home remains the feed and settings links back to the product page', async ({ page }) => {
-  const username = `landing_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+  const email = `landing_${Date.now()}_${Math.random().toString(36).slice(2, 7)}@example.com`
   const password = 'landing-route-check-2026'
-  expect((await page.request.post('/api/v1/bbtalk/auth/register', { data: { username, password } })).status()).toBe(201)
+  expect((await page.request.post('/api/v1/bbtalk/auth/register', { data: { email, password } })).status()).toBe(201)
   await page.goto('/app')
-  await page.getByLabel('用户名', { exact: true }).fill(username)
+  await page.getByLabel('邮箱', { exact: true }).fill(email)
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByLabel('记录内容')).toBeVisible()

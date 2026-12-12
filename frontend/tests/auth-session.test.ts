@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const accessKey = 'bbtalk_access_token', refreshKey = 'bbtalk_refresh_token', userKey = 'bbtalk_user_info'
-const user = { id: 1, username: 'alice', display_name: 'Alice' }
+const user = { id: 1, username: 'u_alice', email: 'alice@example.com', display_name: 'Alice' }
 const fetchMock = vi.fn()
 const jwt = (expiresIn = 3600) => `header.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + expiresIn }))}.signature`
 const jwtWithoutExp = `header.${btoa(JSON.stringify({ sub: 'alice' }))}.signature`
@@ -48,7 +48,7 @@ describe('login and register error contracts', () => {
     expect(auth.getCurrentUser()?.display_name).toBe('Edited')
     expect(JSON.parse(localStorage.getItem(userKey)!)).toMatchObject({ id: 1, display_name: 'Edited' })
     expect(auth.getAuthSessionScope()).toBe(scope)
-    expect(() => auth.updateCachedUser({ id: 2, username: 'bob' })).toThrow('账号已切换')
+    expect(() => auth.updateCachedUser({ id: 2, username: 'u_bob', email: 'bob@example.com' })).toThrow('账号已切换')
     expect(auth.getCurrentUser()?.id).toBe(1)
   })
 
@@ -64,7 +64,7 @@ describe('login and register error contracts', () => {
     window.dispatchEvent(new StorageEvent('storage', { key: userKey, oldValue: before, newValue: after }))
     expect(auth.getAuthSessionScope()).toBe(initial)
     expect(changed).not.toHaveBeenCalled()
-    const other = JSON.stringify({ id: 2, username: 'bob' })
+    const other = JSON.stringify({ id: 2, username: 'u_bob', email: 'bob@example.com' })
     localStorage.setItem(userKey, other)
     window.dispatchEvent(new StorageEvent('storage', { key: userKey, oldValue: after, newValue: other }))
     expect(auth.getAuthSessionScope()).not.toBe(initial)
@@ -76,13 +76,13 @@ describe('login and register error contracts', () => {
     const changed = vi.fn()
     const unsubscribe = auth.subscribeAuthSession(changed)
     fetchMock.mockResolvedValue(response({ access: jwt(), refresh: 'refresh-old', user }))
-    await auth.login('alice', 'password')
+    await auth.login('alice@example.com', 'password')
     const first = auth.getAuthSessionScope()
     fetchMock.mockResolvedValue(response({ access: jwt(7200), refresh: 'refresh-new' }))
     await auth.refreshAccessToken()
     expect(auth.getAuthSessionScope()).toBe(first)
     fetchMock.mockResolvedValue(response({ access: jwt(), refresh: 'refresh-old', user }))
-    await auth.login('alice', 'password')
+    await auth.login('alice@example.com', 'password')
     expect(auth.getAuthSessionScope()).not.toBe(first)
     expect(changed).toHaveBeenCalledTimes(2)
     unsubscribe()
@@ -90,7 +90,7 @@ describe('login and register error contracts', () => {
   it.each(['login', 'register'] as const)('falls back to a generic %s message when the server sends no error field', async (method) => {
     const auth = await import('../src/services/auth')
     fetchMock.mockResolvedValue(response({}, 400))
-    const run = () => method === 'login' ? auth.login('alice', 'x') : auth.register({ username: 'alice', password: 'x' })
+    const run = () => method === 'login' ? auth.login('alice@example.com', 'x') : auth.register({ email: 'alice@example.com', password: 'x' })
     expect(await run()).toMatchObject({ success: false, error: method === 'login' ? '登录失败' : '注册失败' })
   })
 })
@@ -104,7 +104,7 @@ describe('JWT parsing and refresh scheduling', () => {
   it('skips refresh scheduling when the stored token cannot be parsed', async () => {
     const auth = await import('../src/services/auth')
     fetchMock.mockResolvedValue(response({ access: 'garbage-without-segments', refresh: 'r', user }))
-    expect(await auth.login('alice', 'password')).toEqual({ success: true })
+    expect(await auth.login('alice@example.com', 'password')).toEqual({ success: true })
     expect(auth.getAccessToken()).toBe('garbage-without-segments')
     expect(longDelays()).toEqual([])
   })
@@ -112,7 +112,7 @@ describe('JWT parsing and refresh scheduling', () => {
   it('skips refresh scheduling when the token payload carries no expiry', async () => {
     const auth = await import('../src/services/auth')
     fetchMock.mockResolvedValue(response({ access: jwtWithoutExp, refresh: 'r', user }))
-    expect(await auth.login('alice', 'password')).toEqual({ success: true })
+    expect(await auth.login('alice@example.com', 'password')).toEqual({ success: true })
     expect(longDelays()).toEqual([])
     // initAuth treats the token as valid and falls through to the user restore.
     fetchMock.mockResolvedValue(response(user))
@@ -125,7 +125,7 @@ describe('JWT parsing and refresh scheduling', () => {
     const rotated = jwt(3600)
     fetchMock.mockResolvedValue(response({ access: rotated }))
     fetchMock.mockResolvedValueOnce(response({ access: jwt(-60), refresh: 'r', user }))
-    expect(await auth.login('alice', 'password')).toEqual({ success: true })
+    expect(await auth.login('alice@example.com', 'password')).toEqual({ success: true })
     await vi.advanceTimersByTimeAsync(1)
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(fetchMock.mock.calls[1][0]).toContain('/auth/token/refresh')
@@ -269,9 +269,9 @@ describe('initAuth robustness', () => {
     let finish!: (value: ReturnType<typeof response>) => void
     fetchMock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
     const pending = auth[method]()
-    const newerUser = { ...user, id: 2, username: 'bob' }
+    const newerUser = { ...user, id: 2, username: 'u_bob', email: 'bob@example.com' }
     fetchMock.mockResolvedValueOnce(response({ access: jwt(), refresh: 'refresh-new', user: newerUser }))
-    await auth.login('bob', 'password')
+    await auth.login('bob@example.com', 'password')
     finish(response(user))
     await pending
     expect(auth.getCurrentUser()).toEqual(newerUser)
@@ -300,9 +300,9 @@ describe('initAuth robustness', () => {
     window.__POWERED_BY_WUJIE__ = true
     window.__WUJIE = { props: { getUserInfo: () => new Promise(resolve => { finish = resolve }) } }
     const pending = auth[method]()
-    const newerUser = { ...user, id: 2, username: 'bob' }
+    const newerUser = { ...user, id: 2, username: 'u_bob', email: 'bob@example.com' }
     fetchMock.mockResolvedValueOnce(response({ access: jwt(), refresh: 'refresh-new', user: newerUser }))
-    await auth.login('bob', 'password')
+    await auth.login('bob@example.com', 'password')
     finish(user)
     await pending
     expect(auth.getCurrentUser()).toEqual(newerUser)
@@ -323,9 +323,9 @@ describe('logout', () => {
     let finish!: (value: ReturnType<typeof response>) => void
     fetchMock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
     const pending = auth.logout()
-    const newerUser = { ...user, id: 2, username: 'bob' }
+    const newerUser = { ...user, id: 2, username: 'u_bob', email: 'bob@example.com' }
     fetchMock.mockResolvedValueOnce(response({ access: jwt(), refresh: 'refresh-new', user: newerUser }))
-    await auth.login('bob', 'password')
+    await auth.login('bob@example.com', 'password')
     const currentScope = auth.getAuthSessionScope()
     finish(response({}))
     await pending

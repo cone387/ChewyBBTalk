@@ -151,7 +151,7 @@ export default function SettingsScreen({ onLogout }: Props) {
             <View style={styles.userRow}>
                 <View style={[styles.avatar, { backgroundColor: c.primaryLight }]}>
                   <Text style={[styles.avatarText, { color: c.primary }]}>
-                    {(currentUser.display_name || currentUser.username).charAt(0).toUpperCase()}
+                    {(currentUser.display_name || currentUser.email || '').charAt(0).toUpperCase()}
                   </Text>
                   {currentUser.avatar && currentUser.avatar !== failedAvatar &&
                     <Image source={buildImageSource(currentUser.avatar)} style={styles.avatarImage} contentFit="cover"
@@ -159,11 +159,13 @@ export default function SettingsScreen({ onLogout }: Props) {
                 </View>
               <View style={styles.userInfo}>
                 <Text style={[styles.userName, { color: c.text }]}>
-                  {currentUser.display_name || currentUser.username}
+                  {currentUser.display_name || currentUser.email}
                 </Text>
-                <Text style={[styles.userEmail, { color: c.textSecondary }]}>
-                  {currentUser.email || `@${currentUser.username}`}
-                </Text>
+                {!!currentUser.display_name && !!currentUser.email && (
+                  <Text style={[styles.userEmail, { color: c.textSecondary }]}>
+                    {currentUser.email}
+                  </Text>
+                )}
               </View>
               <Ionicons name="chevron-forward" size={18} color={c.textTertiary} />
             </View>

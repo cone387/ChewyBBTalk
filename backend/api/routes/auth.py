@@ -1,6 +1,5 @@
 import base64
 import hashlib
-import logging
 import secrets
 from datetime import timedelta
 
@@ -12,26 +11,30 @@ from api.dependencies import DB, CurrentUser
 from core.errors import APIError, fail
 from models import (
     DesktopAuthorization,
+    EmailCode,
     Identity,
-    PasswordRecovery,
     SessionToken,
     User,
     now,
 )
 from schemas.auth import (
+    ChangeEmailConfirmInput,
+    ChangeEmailSendCodeInput,
     DeleteAccountInput,
     DesktopAuthorizeInput,
     DesktopExchangeInput,
+    EmailCodeLoginInput,
+    EmailCodeSendInput,
     LoginInput,
     PasswordInput,
-    RecoveryConfirm,
-    RecoveryInput,
+    PasswordResetInput,
     RefreshInput,
     RegisterInput,
 )
 from schemas.responses import (
     CodeOutput,
     DesktopExchangeOutput,
+    EmailCodeSendOutput,
     LoginOutput,
     MessageOutput,
     PolicyOutput,
@@ -48,14 +51,22 @@ from services.accounts import (
     valid_redirect,
     validate_password_strength,
 )
+from services.email_codes import (
+    EMAIL_CODE_COOLDOWN_SECONDS,
+    issue_email_code,
+    normalize_email,
+    validate_email,
+    verify_and_consume_email_code,
+)
 from services.security import (
     claim_refresh,
     create_user,
     digest,
     limit,
-    password_user,
+    password_user_by_email,
     token_pair,
     verify_password,
+    verify_user_password,
 )
 
 router = APIRouter(prefix='/api/v1/bbtalk', tags=['Auth'])
@@ -67,17 +78,63 @@ def policy(request: Request, response: Response):
     config = request.app.state.settings
     return {
         'registration_enabled': config.registration_enabled,
+        'email_code_enabled': config.email_code_enabled,
+        'email_verification_required': config.email_verification_required,
         'password_recovery_enabled': config.recovery_enabled,
+    }
+
+
+@router.post('/auth/email-code/send', response_model=EmailCodeSendOutput)
+def send_auth_code(data: EmailCodeSendInput, request: Request, response: Response, db: DB):
+    config = request.app.state.settings
+    limit(request, 'email_code', config.email_code_rate)
+    email = validate_email(data.email)
+    if not config.email_code_enabled:
+        fail(503, '当前服务未配置邮件发送，暂无法使用邮箱验证码', code='email_auth_disabled')
+    response.headers['Cache-Control'] = 'no-store'
+    if data.purpose == 'register':
+        if not config.registration_enabled:
+            fail(403, '当前服务未开放注册，请联系管理员', code='registration_disabled')
+        if db.scalar(select(User.id).where(User.email == email)):
+            fail(400, '该邮箱已注册，请直接登录', code='email_already_exists')
+        issue_email_code(
+            db,
+            config,
+            email=email,
+            purpose='register',
+            user_id=None,
+            sender=request.app.state.send_email,
+        )
+        return {
+            'message': '验证码已发送，请查收邮件（10 分钟内有效）',
+            'cooldown_seconds': EMAIL_CODE_COOLDOWN_SECONDS,
+        }
+    if data.purpose == 'reset_password' and not config.recovery_enabled:
+        fail(503, '当前服务暂未启用邮件找回，请联系服务提供方', code='recovery_disabled')
+    user = db.scalar(select(User).where(User.email == email, User.is_active.is_(True)))
+    if user is not None:
+        issue_email_code(
+            db,
+            config,
+            email=email,
+            purpose=data.purpose,
+            user_id=user.id,
+            sender=request.app.state.send_email,
+        )
+    return {
+        'message': '验证码已发送，如该邮箱已注册请查收邮件（10 分钟内有效）',
+        'cooldown_seconds': EMAIL_CODE_COOLDOWN_SECONDS,
     }
 
 
 def authenticate(data, request, db):
     limit(request, 'login', request.app.state.settings.login_rate)
-    if not data.username or not data.password:
-        fail(400, '用户名和密码不能为空')
-    user = password_user(db, data.username, data.password)
+    email = normalize_email(data.email)
+    if not email or not data.password:
+        fail(400, '邮箱和密码不能为空')
+    user = password_user_by_email(db, email, data.password)
     if not user:
-        fail(400, '用户名或密码错误')
+        fail(401, '邮箱或密码错误', code='invalid_credentials')
     return user
 
 
@@ -89,30 +146,78 @@ def token(data: LoginInput, request: Request, db: DB):
     return result
 
 
+@router.post('/auth/token/code', response_model=LoginOutput)
+def token_by_code(data: EmailCodeLoginInput, request: Request, db: DB):
+    config = request.app.state.settings
+    limit(request, 'login', config.login_rate)
+    if not config.email_code_enabled:
+        fail(503, '当前服务未配置邮件发送，暂无法使用验证码登录', code='email_auth_disabled')
+    email = normalize_email(data.email)
+    code = data.code.strip()
+    if not email or not code:
+        fail(401, '验证码无效或已过期', code='invalid_code')
+    user = db.scalar(select(User).where(User.email == email, User.is_active.is_(True)))
+    if user is None:
+        fail(401, '验证码无效或已过期', code='invalid_code')
+    verify_and_consume_email_code(
+        db,
+        config,
+        email=email,
+        purpose='login',
+        code=code,
+        user_id=user.id,
+        error_status=401,
+        error_code='invalid_code',
+        error_message='验证码无效或已过期',
+    )
+    user.last_login = now()
+    result = {**token_pair(db, user, config), 'user': user_data(user)}
+    db.commit()
+    return result
+
+
 @router.post('/auth/register', status_code=201, response_model=LoginOutput)
 def register(data: RegisterInput, request: Request, db: DB):
     config = request.app.state.settings
     limit(request, 'register', config.registration_rate)
     if not config.registration_enabled:
         fail(403, '当前服务未开放注册，请联系管理员', code='registration_disabled')
-    username = data.username.strip()
-    if not username or not data.password:
-        fail(400, '用户名和密码不能为空')
-    validate_password_strength(data.password, username)
+    if config.email_verification_required and not config.email_code_enabled:
+        fail(503, '当前服务未配置邮件发送，暂无法注册', code='email_auth_disabled')
+    email = validate_email(data.email)
+    if not data.password:
+        fail(400, '邮箱和密码不能为空')
+    validate_password_strength(data.password, email)
+    if db.scalar(select(User.id).where(User.email == email)):
+        fail(400, '该邮箱已注册，请直接登录', code='email_already_exists')
+    is_verified = False
+    if config.email_verification_required:
+        if not data.code.strip():
+            fail(400, '请输入邮箱验证码', code='invalid_code')
+        verify_and_consume_email_code(
+            db,
+            config,
+            email=email,
+            purpose='register',
+            code=data.code,
+            error_status=400,
+            error_code='invalid_code',
+        )
+        is_verified = True
     try:
         user = create_user(
             db,
-            username,
+            email,
             data.password,
-            email=data.email.strip(),
             display_name=data.display_name.strip(),
+            is_verified=is_verified,
         )
         result = {**token_pair(db, user, config), 'user': user_data(user)}
         db.commit()
         return result
     except IntegrityError:
         db.rollback()
-        fail(400, '用户名已存在')
+        fail(400, '该邮箱已注册，请直接登录', code='email_already_exists')
 
 
 @router.post('/auth/token/refresh', response_model=TokenPairOutput)
@@ -203,9 +308,94 @@ def edit_me(data: UserPatch, db: DB, user: CurrentUser):
     return user_data(user)
 
 
+@router.post('/user/email/send-code', response_model=EmailCodeSendOutput)
+def send_change_email_code(
+    data: ChangeEmailSendCodeInput, request: Request, db: DB, user: CurrentUser
+):
+    config = request.app.state.settings
+    limit(request, 'recovery', config.recovery_rate)
+    if not config.email_code_enabled:
+        fail(503, '当前服务未配置邮件发送，暂无法更换邮箱', code='email_auth_disabled')
+    if not data.password or not verify_user_password(db, user, data.password):
+        fail(400, '当前密码不正确', code='invalid_password')
+    new_email = validate_email(data.new_email)
+    if new_email == normalize_email(user.email):
+        fail(400, '新邮箱不能与当前邮箱相同', code='same_email')
+    if db.scalar(select(User.id).where(User.email == new_email, User.id != user.id)):
+        fail(400, '该邮箱已被其他账号使用', code='email_already_exists')
+    issue_email_code(
+        db,
+        config,
+        email=new_email,
+        purpose='change_email',
+        user_id=user.id,
+        sender=request.app.state.send_email,
+    )
+    return {
+        'message': '验证码已发送至新邮箱，请查收（10 分钟内有效）',
+        'cooldown_seconds': EMAIL_CODE_COOLDOWN_SECONDS,
+    }
+
+
+@router.post('/user/email/confirm', response_model=UserOutput)
+def confirm_change_email(
+    data: ChangeEmailConfirmInput, request: Request, db: DB, user: CurrentUser
+):
+    config = request.app.state.settings
+    limit(request, 'recovery', config.recovery_rate)
+    if config.email_verification_required and not config.email_code_enabled:
+        fail(503, '当前服务未配置邮件发送，暂无法更换邮箱', code='email_auth_disabled')
+    new_email = validate_email(data.new_email)
+    if new_email == normalize_email(user.email):
+        fail(400, '新邮箱不能与当前邮箱相同', code='same_email')
+    if config.email_verification_required:
+        if not data.code.strip():
+            fail(400, '请输入邮箱验证码', code='invalid_code')
+        verify_and_consume_email_code(
+            db,
+            config,
+            email=new_email,
+            purpose='change_email',
+            code=data.code,
+            user_id=user.id,
+            error_status=400,
+            error_code='invalid_code',
+        )
+        verified = True
+    else:
+        if not data.password or not verify_user_password(db, user, data.password):
+            fail(400, '当前密码不正确', code='invalid_password')
+        verified = False
+    locked_user = db.scalar(select(User).where(User.id == user.id).with_for_update())
+    if db.scalar(select(User.id).where(User.email == new_email, User.id != locked_user.id)):
+        db.rollback()
+        fail(400, '该邮箱已被其他账号使用', code='email_already_exists')
+    identity = db.scalar(
+        select(Identity)
+        .where(Identity.user_id == locked_user.id, Identity.identity_type == 'password')
+        .with_for_update()
+    )
+    locked_user.email = new_email
+    if identity is not None:
+        identity.identifier = new_email
+        identity.is_verified = verified
+    db.execute(
+        delete(EmailCode).where(
+            EmailCode.user_id == locked_user.id, EmailCode.purpose == 'change_email'
+        )
+    )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        fail(400, '该邮箱已被其他账号使用', code='email_already_exists')
+    db.refresh(locked_user)
+    return user_data(locked_user)
+
+
 @router.post('/user/delete-account', response_model=MessageOutput)
 def delete_account(data: DeleteAccountInput, request: Request, db: DB, user: CurrentUser):
-    if not password_user(db, user.username, data.password):
+    if not verify_user_password(db, user, data.password):
         fail(400, '密码错误，请重新输入')
     cleanup_plan = prepare_user_cleanup(db, user, request.app.state.settings)
     delete_user(db, user)
@@ -228,86 +418,31 @@ def change(data: PasswordInput, request: Request, db: DB, user: CurrentUser):
     return {'message': '密码已更新，请重新登录'}
 
 
-def recovery_limits(request, username):
+@router.post('/auth/password/reset', response_model=MessageOutput)
+def reset_password(data: PasswordResetInput, request: Request, db: DB):
     config = request.app.state.settings
     limit(request, 'recovery', config.recovery_rate)
-    limit(request, 'recovery-account', config.recovery_rate, digest(username.strip().casefold()))
     if not config.recovery_enabled:
         fail(503, '当前服务暂未启用邮件找回，请联系服务提供方', code='recovery_disabled')
-
-
-@router.post('/auth/password/request', response_model=MessageOutput)
-def recovery_request(data: RecoveryInput, request: Request, response: Response, db: DB):
-    recovery_limits(request, data.username)
-    user = db.scalar(select(User).where(User.username == data.username, User.is_active.is_(True)))
-    if (
-        user
-        and user.email.casefold() == data.email.casefold()
-        and db.scalar(
-            select(Identity.id).where(
-                Identity.user_id == user.id, Identity.identity_type == 'password'
-            )
-        )
-    ):
-        code = secrets.token_urlsafe(24)
-        db.execute(delete(PasswordRecovery).where(PasswordRecovery.user_id == user.id))
-        grant = PasswordRecovery(
-            user_id=user.id,
-            email=user.email,
-            credential_version=user.credential_version,
-            code_hash=digest(code),
-            expires_at=now() + timedelta(minutes=15),
-        )
-        db.add(grant)
-        db.commit()
-        try:
-            request.app.state.send_recovery_email(user.email, code)
-        except Exception:
-            logging.getLogger(__name__).warning('Password recovery mail delivery failed')
-            db.execute(
-                delete(PasswordRecovery).where(
-                    PasswordRecovery.user_id == user.id, PasswordRecovery.code_hash == digest(code)
-                )
-            )
-            db.commit()
-    response.headers['Cache-Control'] = 'no-store'
-    return {
-        'message': '如果用户名和邮箱匹配，你将收到恢复邮件。请检查收件箱及垃圾邮件；未收到时可稍后重试或联系服务提供方。'
-    }
-
-
-@router.post('/auth/password/confirm', response_model=MessageOutput)
-def recovery_confirm(data: RecoveryConfirm, request: Request, db: DB):
-    recovery_limits(request, data.username)
-    user = db.scalar(
-        select(User)
-        .where(User.username == data.username, User.is_active.is_(True))
-        .with_for_update()
+    email = validate_email(data.email)
+    limit(request, 'recovery-account', config.recovery_rate, digest(email))
+    validate_password_strength(data.new_password, email)
+    if not data.code.strip():
+        fail(400, '验证码无效或已过期', code='invalid_code')
+    user = db.scalar(select(User).where(User.email == email, User.is_active.is_(True)).with_for_update())
+    if user is None:
+        fail(400, '验证码无效或已过期', code='invalid_code')
+    verify_and_consume_email_code(
+        db,
+        config,
+        email=email,
+        purpose='reset_password',
+        code=data.code,
+        user_id=user.id,
+        error_status=400,
+        error_code='invalid_code',
+        error_message='验证码无效或已过期',
     )
-    grant = (
-        db.scalar(
-            select(PasswordRecovery).where(
-                PasswordRecovery.user_id == user.id,
-                PasswordRecovery.code_hash == digest(data.code),
-                PasswordRecovery.expires_at > now(),
-            )
-        )
-        if user
-        else None
-    )
-    if (
-        not grant
-        or grant.email != user.email
-        or grant.credential_version != user.credential_version
-    ):
-        fail(400, '恢复码无效或已过期，请重新申请')
-    count = db.execute(
-        delete(PasswordRecovery).where(
-            PasswordRecovery.id == grant.id, PasswordRecovery.code_hash == digest(data.code)
-        )
-    ).rowcount
-    if count != 1:
-        fail(400, '恢复码已使用，请重新申请')
     change_password(db, user, data.new_password)
     db.commit()
     return {'message': '密码已重置，请使用新密码登录'}
@@ -363,7 +498,12 @@ def exchange(data: DesktopExchangeInput, request: Request, response: Response, d
     user = db.get(User, grant.user_id)
     if not user or not user.is_active:
         fail(400, '授权码无效或已过期')
-    result = {**token_pair(db, user, request.app.state.settings), 'username': user.username}
+    result = {
+        **token_pair(db, user, request.app.state.settings),
+        'email': user.email,
+        'display_name': user.display_name,
+        'username': user.username,
+    }
     db.commit()
     response.headers.update({'Cache-Control': 'no-store', 'Pragma': 'no-cache'})
     return result

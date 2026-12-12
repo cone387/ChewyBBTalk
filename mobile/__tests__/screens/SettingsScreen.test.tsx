@@ -82,17 +82,17 @@ describe('SettingsScreen user card', () => {
     expect(NavState.navigate).toHaveBeenCalledWith('ProfileEdit');
   });
 
-  it('falls back to the initial letter and handle when details are missing', async () => {
-    (getCurrentUser as jest.Mock).mockReturnValue({ username: 'bob' });
+  it('falls back to the initial letter and email when display_name is missing', async () => {
+    (getCurrentUser as jest.Mock).mockReturnValue({ username: 'u_bob', email: 'bob@example.com' });
     await mount();
     expect(tree.root.findAllByType('ExpoImage')).toHaveLength(0);
     expect(hasText('B')).toBe(true);
-    expect(hasText('bob')).toBe(true);
-    expect(hasText('@bob')).toBe(true);
+    expect(hasText('bob@example.com')).toBe(true);
+    expect(hasText('@u_bob')).toBe(false);
   });
 
   it('keeps an initial visible when the avatar fails to load', async () => {
-    (getCurrentUser as jest.Mock).mockReturnValue({ username: 'alice', avatar: 'https://img.example/missing.png' });
+    (getCurrentUser as jest.Mock).mockReturnValue({ username: 'u_alice', email: 'alice@example.com', avatar: 'https://img.example/missing.png' });
     await mount();
     expect(hasText('A')).toBe(true);
     act(() => tree.root.findByType('ExpoImage').props.onError());
@@ -106,13 +106,13 @@ describe('SettingsScreen user card', () => {
   });
 
   it('refreshes the cached user when the screen regains focus', async () => {
-    (getCurrentUser as jest.Mock).mockReturnValue({ username: 'alice' });
+    (getCurrentUser as jest.Mock).mockReturnValue({ username: 'u_alice', email: 'alice@example.com' });
     await mount();
-    expect(hasText('alice')).toBe(true);
+    expect(hasText('alice@example.com')).toBe(true);
 
-    (getCurrentUser as jest.Mock).mockReturnValue({ username: 'renamed' });
+    (getCurrentUser as jest.Mock).mockReturnValue({ username: 'u_alice', email: 'renamed@example.com' });
     await act(async () => { void NavState.cleanup?.(); NavState.lastCb = null; tree.update(<SettingsScreen onLogout={onLogout} />); });
-    expect(hasText('renamed')).toBe(true);
+    expect(hasText('renamed@example.com')).toBe(true);
   });
 });
 

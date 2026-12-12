@@ -66,7 +66,7 @@ def test_empty_database_has_enforced_native_constraints(isolated_database):
     upgrade(engine)
     assert inspect(engine).has_table('cb_migration_archive')
     with Session(engine) as session:
-        user = User(username='fresh')
+        user = User(username='fresh', email='fresh@example.com')
         session.add(user)
         session.flush()
         user_id = user.id
@@ -106,6 +106,7 @@ def test_legacy_adoption_preserves_rows_archive_and_next_identity(isolated_datab
             old.User(
                 id=99,
                 username='historical',
+                email='historical@example.com',
                 display_name='历史🍎',
                 credential_version=3,
                 bio=long_text,
@@ -161,7 +162,7 @@ def test_legacy_adoption_preserves_rows_archive_and_next_identity(isolated_datab
         assert session.get(User, 99).display_name == '历史🍎'
         assert session.get(BBTalk, 66).content == long_text
         assert session.get(Comment, 55).content == long_text
-        user = User(username='next-account')
+        user = User(username='next-account', email='next-account@example.com')
         session.add(user)
         session.commit()
         assert user.id > 99
@@ -199,7 +200,7 @@ def test_missing_uniqueness_is_repaired_or_bad_rows_rejected(isolated_database, 
     engine = isolated_database
     old.Base.metadata.create_all(engine)
     with Session(engine) as session:
-        session.add(old.User(id=1, username='owner'))
+        session.add(old.User(id=1, username='owner', email='owner@example.com'))
         session.flush()
         session.add(old.Tag(id=1, user_id=1, name='tag'))
         session.add(old.BBTalk(id=1, user_id=1, content='record'))
@@ -267,7 +268,7 @@ def test_native_credentials_upgrade_preserves_passwords_and_revocations(
         credential = f'pbkdf2_{algorithm}$100${salt}$' + base64.b64encode(value).decode()
     timestamp = datetime(2026, 10, 9, 9, 0, 1, 123456, tzinfo=timezone.utc)
     with Session(engine) as session:
-        session.add(previous.User(id=1, username='native-upgrade'))
+        session.add(previous.User(id=1, username='native-upgrade', email='native-upgrade@example.com'))
         session.flush()
         session.add(
             previous.Identity(id=1, user_id=1, identifier='native-upgrade', credential=credential)
@@ -319,11 +320,17 @@ def test_credentials_upgrade_resumes_committed_ddl(isolated_database):
         }
     )
     with Session(engine) as session:
-        session.add(User(id=1, username='retry'))
+        session.add(User(id=1, username='retry-1', email='retry1@example.com'))
+        session.add(User(id=2, username='retry-2', email='retry2@example.com'))
         session.flush()
-        for identity_id, value in ((1, credential), (2, converted)):
+        for identity_id, user_id, value in ((1, 1, credential), (2, 2, converted)):
             session.add(
-                Identity(id=identity_id, user_id=1, identifier=str(identity_id), credential=value)
+                Identity(
+                    id=identity_id,
+                    user_id=user_id,
+                    identifier=f'retry{user_id}@example.com',
+                    credential=value,
+                )
             )
         session.add(
             RefreshToken(id=1, user_id=1, token='retained', jti='retry-jti', expires_at=timestamp)
@@ -347,7 +354,7 @@ def test_legacy_unsupported_cost_fails_before_any_ddl(isolated_database):
     old.Base.metadata.create_all(engine)
     credential = 'pbkdf2_sha256$10000001$salt$' + base64.b64encode(b'x' * 32).decode()
     with Session(engine) as session:
-        session.add(old.User(id=1, username='cost'))
+        session.add(old.User(id=1, username='cost', email='cost@example.com'))
         session.flush()
         session.add(old.Identity(id=1, user_id=1, identifier='cost', credential=credential))
         session.commit()

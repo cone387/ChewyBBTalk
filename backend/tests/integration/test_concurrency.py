@@ -30,10 +30,11 @@ def concurrent_app(app, tmp_path, password_hash):
     native = create_app(config)
     upgrade(native.state.engine)
     with native.state.sessions() as db:
-        user = User(username='concurrent-' + uuid4().hex)
+        suffix = uuid4().hex
+        user = User(username='concurrent-' + suffix, email=f'concurrent-{suffix}@example.com')
         db.add(user)
         db.flush()
-        db.add(Identity(user_id=user.id, identifier=user.username, credential=password_hash))
+        db.add(Identity(user_id=user.id, identifier=user.email, credential=password_hash))
         native.state.owner_id = user.id
         native.state.tokens = token_pair(db, user, config)
         db.commit()

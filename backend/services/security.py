@@ -25,6 +25,12 @@ from models import (
     User,
     now,
 )
+from services.email_codes import (
+    default_display_name,
+    normalize_email,
+    opaque_username,
+    validate_email,
+)
 
 
 def digest(value):
@@ -164,19 +170,55 @@ def limit(request, scope, rate, ident=None):
     )
 
 
-def create_user(db, username, password, **values):
+def create_user(
+    db,
+    email: str,
+    password: str,
+    *,
+    username: str | None = None,
+    display_name: str = '',
+    is_verified: bool = True,
+    **values,
+) -> User:
+    normalized_email = validate_email(email)
+    resolved_username = username
+    if resolved_username is None:
+        for _ in range(10):
+            candidate = opaque_username()
+            if not db.scalar(select(User.id).where(User.username == candidate)):
+                resolved_username = candidate
+                break
+        else:
+            raise RuntimeError('无法生成唯一用户标识')
+    resolved_display_name = (display_name or '').strip() or default_display_name(normalized_email)
     user = User(
-        username=username, display_name=values.pop('display_name', '') or username, **values
+        username=resolved_username,
+        email=normalized_email,
+        display_name=resolved_display_name,
+        **values,
     )
     db.add(user)
     db.flush()
-    db.add(Identity(user_id=user.id, identifier=username, credential=hash_password(password)))
+    db.add(
+        Identity(
+            user_id=user.id,
+            identity_type='password',
+            identifier=normalized_email,
+            credential=hash_password(password),
+            is_verified=is_verified,
+        )
+    )
     db.flush()
     return user
 
 
-def password_user(db, username, password):
-    user = db.scalar(select(User).where(User.username == username, User.is_active.is_(True)))
+def password_user_by_email(db, email: str, password: str) -> User | None:
+    normalized_email = normalize_email(email)
+    user = (
+        db.scalar(select(User).where(User.email == normalized_email, User.is_active.is_(True)))
+        if normalized_email
+        else None
+    )
     identity = (
         db.scalar(
             select(Identity).where(
@@ -186,13 +228,25 @@ def password_user(db, username, password):
         if user
         else None
     )
-    if identity and verify_password(password, identity.credential):
+    if identity and isinstance(password, str) and verify_password(password, identity.credential):
         user.last_login = identity.last_used = now()
         return user
     # Equalize unknown-user and invalid-password work without exposing account existence.
     if identity is None:
         hashlib.pbkdf2_hmac('sha256', str(password).encode(), b'unknown-user', 1_000_000)
     return None
+
+
+def verify_user_password(db, user: User, password: str) -> bool:
+    if not user or not user.is_active or not isinstance(password, str):
+        return False
+    identity = db.scalar(
+        select(Identity).where(Identity.user_id == user.id, Identity.identity_type == 'password')
+    )
+    if not identity:
+        hashlib.pbkdf2_hmac('sha256', str(password).encode(), b'unknown-user', 1_000_000)
+        return False
+    return verify_password(password, identity.credential)
 
 
 def token_pair(db, user, settings):

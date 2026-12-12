@@ -16,9 +16,15 @@ def main():
                 'SECRET_KEY': 'isolated-browser-tests-only-not-a-production-key',
                 'DEBUG': 'false',
                 'REGISTRATION_ENABLED': 'true',
+                'EMAIL_HOST': '',
+                'EMAIL_AUTH_ENABLED': 'false',
+                'EMAIL_VERIFICATION_REQUIRED': 'false',
+                'PASSWORD_RECOVERY_ENABLED': 'false',
+                'AUTH_EMAIL_CODE_RATE': '10000/minute',
                 'AUTH_LOGIN_RATE': '10000/minute',
                 'AUTH_REGISTRATION_RATE': '10000/minute',
                 'AUTH_REFRESH_RATE': '10000/minute',
+                'PASSWORD_RECOVERY_RATE': '10000/minute',
                 'ALLOWED_HOSTS': '127.0.0.1,localhost',
             }
         )

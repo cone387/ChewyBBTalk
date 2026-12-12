@@ -7,7 +7,9 @@ import bbtalkReducer from '../src/store/slices/bbtalkSlice';
 
 const auth = vi.hoisted(() => ({
   verify: vi.fn(),
-  user: { id: 1, username: 'alice', display_name: 'Alice' } as { id: number; username: string; display_name: string } | null,
+  user: { id: 1, username: 'u_alice', email: 'alice@example.com', display_name: 'Alice' } as {
+    id: number; username: string; email: string; display_name: string;
+  } | null,
 }));
 const api = vi.hoisted(() => ({ createBBTalk: vi.fn() }));
 const boundary = vi.hoisted(() => ({ navigate: vi.fn() }));
@@ -31,7 +33,7 @@ beforeEach(() => {
   localStorage.clear();
   localStorage.setItem('bbtalk_privacy_mode', 'true');
   localStorage.setItem('bbtalk_privacy_timestamp', '12345');
-  auth.user = { id: 1, username: 'alice', display_name: 'Alice' };
+  auth.user = { id: 1, username: 'u_alice', email: 'alice@example.com', display_name: 'Alice' };
   auth.verify.mockResolvedValue({ success: true });
   api.createBBTalk.mockImplementation(async (data: { content: string }) => createdRecord(data.content));
   Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true, writable: true });
@@ -117,10 +119,24 @@ describe('biometric unlock', () => {
     expect(create).toHaveBeenCalledWith(expect.objectContaining({
       publicKey: expect.objectContaining({
         rp: expect.objectContaining({ name: 'BBTalk' }),
+        user: expect.objectContaining({ name: 'alice@example.com', displayName: 'Alice' }),
         attestation: 'none',
       }),
     }));
     expect(localStorage.getItem('bbtalk_privacy_mode')).toBeNull();
+  });
+
+  it('falls back from display name to email and numeric id in WebAuthn user metadata', async () => {
+    const create = supportBiometric(true);
+    auth.user = { id: 7, username: 'u_anon', email: '', display_name: '' };
+    lockPage();
+    fireEvent.click(await screen.findByTitle('指纹/面容解锁'));
+    await waitFor(() => expect(boundary.navigate).toHaveBeenCalledWith('/', { replace: true }));
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      publicKey: expect.objectContaining({
+        user: expect.objectContaining({ name: '7', displayName: 'user' }),
+      }),
+    }));
   });
 
   it('maps authenticator errors to guidance and drops support when unsupported', async () => {

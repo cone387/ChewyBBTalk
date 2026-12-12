@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test'
 
 test('desktop keeps its sidebar and authenticated login visits return to the feed', async ({ page }, info) => {
-  const username = `layout_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+  const email = `layout_${Date.now()}_${Math.random().toString(36).slice(2, 7)}@example.com`
   const password = 'layout-regression-2026'
-  expect((await page.request.post('/api/v1/bbtalk/auth/register', { data: { username, password } })).status()).toBe(201)
+  expect((await page.request.post('/api/v1/bbtalk/auth/register', { data: { email, password } })).status()).toBe(201)
   await page.addInitScript(() => localStorage.setItem('show_privacy_countdown', 'true'))
   await page.goto('/login')
-  await page.getByLabel('用户名', { exact: true }).fill(username)
+  await page.getByLabel('邮箱', { exact: true }).fill(email)
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByLabel('记录内容')).toBeVisible()
@@ -100,11 +100,11 @@ test('desktop keeps its sidebar and authenticated login visits return to the fee
 test('settings keep a desktop workspace and adapt only when the window narrows', async ({ page }, info) => {
   // This case navigates every settings section across five successive resizes.
   test.setTimeout(90_000)
-  const username = 'settings_layout_' + Date.now()
+  const email = 'settings_layout_' + Date.now() + '@example.com'
   const password = 'settings-layout-2026'
-  expect((await page.request.post('/api/v1/bbtalk/auth/register', { data: { username, password } })).status()).toBe(201)
+  expect((await page.request.post('/api/v1/bbtalk/auth/register', { data: { email, password } })).status()).toBe(201)
   await page.goto('/login')
-  await page.getByLabel('用户名', { exact: true }).fill(username)
+  await page.getByLabel('邮箱', { exact: true }).fill(email)
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByLabel('记录内容')).toBeVisible()

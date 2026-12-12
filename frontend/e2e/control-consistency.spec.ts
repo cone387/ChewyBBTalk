@@ -26,13 +26,13 @@ async function expectNeutralFocus(field: Locator) {
 }
 
 test('form errors identify fields and controls retain usable geometry', async ({ page }, info) => {
-  const username = `controls_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+  const email = `controls_${Date.now()}_${Math.random().toString(36).slice(2, 8)}@example.com`
   const password = 'control-consistency-2026'
-  expect((await page.request.post('/api/v1/bbtalk/auth/register', { data: { username, password } })).status()).toBe(201)
+  expect((await page.request.post('/api/v1/bbtalk/auth/register', { data: { email, password } })).status()).toBe(201)
   await page.goto('/login')
-  await expectNeutralFocus(page.getByLabel('用户名', { exact: true }))
+  await expectNeutralFocus(page.getByLabel('邮箱', { exact: true }))
   await expectNeutralFocus(page.getByLabel('密码', { exact: true }))
-  await page.getByLabel('用户名', { exact: true }).fill(username)
+  await page.getByLabel('邮箱', { exact: true }).fill(email)
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录', exact: true }).click()
   await expect(page.getByLabel('记录内容')).toBeVisible()

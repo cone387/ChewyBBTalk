@@ -31,11 +31,11 @@ def mock_s3():
         yield client, factory
 
 
-def make_other_user(app, username='second-user', password='second-password-2026'):
+def make_other_user(app, email='second-user@example.com', password='second-password-2026'):
     with TestClient(app) as other:
         res = other.post(
             BASE + '/auth/register',
-            json={'username': username, 'password': password, 'email': f'{username}@example.com'},
+            json={'email': email, 'password': password},
         )
         assert res.status_code == 201, res.text
         tokens = res.json()
@@ -225,33 +225,34 @@ def test_user_custom_s3_disabled_blocks_ordinary_users_but_preserves_reads_and_s
 
 
 @pytest.mark.parametrize(
-    'username,password',
+    'email,password',
     [
-        ('shortpw', 'abc1234'),
-        ('digitsonly', '1234567890'),
-        ('weakpass1', 'password'),
-        ('weakpass2', 'Password123'),
-        ('weakpass3', 'qwerty123'),
-        ('SameNameUser', 'samenameuser'),
+        ('shortpw@example.com', 'abc1234'),
+        ('digitsonly@example.com', '1234567890'),
+        ('weakpass1@example.com', 'password'),
+        ('weakpass2@example.com', 'Password123'),
+        ('weakpass3@example.com', 'qwerty123'),
+        ('SameNameUser@example.com', 'samenameuser'),
+        ('SameEmail@example.com', 'sameemail@example.com'),
     ],
 )
-def test_registration_rejects_weak_passwords(app, username, password):
+def test_registration_rejects_weak_passwords(app, email, password):
     with TestClient(app) as anon:
         res = anon.post(
             BASE + '/auth/register',
-            json={'username': username, 'password': password},
+            json={'email': email, 'password': password},
         )
         assert res.status_code == 400
         assert 'error' in res.json()
     with app.state.sessions() as db:
-        assert db.scalar(select(User).where(User.username == username)) is None
+        assert db.scalar(select(User).where(User.email == email.lower())) is None
 
 
 def test_registration_accepts_strong_password(app):
     with TestClient(app) as anon:
         res = anon.post(
             BASE + '/auth/register',
-            json={'username': 'stronguser', 'password': 'Strong-Password-2026'},
+            json={'email': 'stronguser@example.com', 'password': 'Strong-Password-2026'},
         )
         assert res.status_code == 201
         assert res.json()['access']
@@ -308,7 +309,7 @@ def test_public_feed_disabled_blocks_public_routes_and_anonymous_attachments(app
     uid = record['uid']
     client.post(f'{BASE}/{uid}/comments', json={'content': 'pub comment'})
 
-    other_tokens = make_other_user(app, username='tenant-b')
+    other_tokens = make_other_user(app, email='tenant-b@example.com')
 
     app.state.settings.public_feed_enabled = False
 
@@ -370,7 +371,7 @@ def test_delete_account_removes_local_s3_attachments_and_backups_only_for_target
     assert owner_backup_dir.is_dir() and list(owner_backup_dir.glob('*.zip'))
 
     # Create a second user with their own local attachment and backup
-    other_tokens = make_other_user(app, username='survivor')
+    other_tokens = make_other_user(app, email='survivor@example.com')
     other_id = other_tokens['user']['id']
     with TestClient(app) as other:
         other.headers['Authorization'] = 'Bearer ' + other_tokens['access']
@@ -472,7 +473,7 @@ def test_user_storage_quota_enforced_on_upload_and_zip_import(app, client):
     assert one_more.json()['code'] == 'storage_quota_exceeded'
 
     # Quota enforced during ZIP import into another account (6-byte attachment > 5-byte quota)
-    other_tokens = make_other_user(app, username='quota-importer')
+    other_tokens = make_other_user(app, email='quota-importer@example.com')
     app.state.settings.user_storage_quota_bytes = 5
     before_files = set(app.state.settings.storage_root.rglob('*'))
     with TestClient(app) as other:
@@ -564,7 +565,8 @@ def test_support_page_describes_in_app_email_password_recovery(app):
         res = anon.get('/support/')
         assert res.status_code == 200
         assert 'Forgot Password' in res.text
-        assert 'recovery code' in res.text
+        assert 'verification code' in res.text
+        assert 'username' not in res.text.lower()
         assert 'cone@cone387.top' in res.text
 
 

@@ -1,7 +1,4 @@
 import logging
-import os
-import smtplib
-from email.message import EmailMessage
 from urllib.parse import urlsplit
 
 from sqlalchemy import delete, select
@@ -13,8 +10,8 @@ from models import (
     BBTalk,
     Comment,
     DesktopAuthorization,
+    EmailCode,
     Identity,
-    PasswordRecovery,
     RecordTag,
     RefreshToken,
     RevokedToken,
@@ -24,6 +21,7 @@ from models import (
     Tag,
     WelcomeSettings,
 )
+from services.email_codes import normalize_email
 from services.security import hash_password
 from storage.backends import Store
 from storage.service import config_values, store_for
@@ -127,7 +125,7 @@ def delete_user(db, user):
         WelcomeSettings,
         SessionToken,
         DesktopAuthorization,
-        PasswordRecovery,
+        EmailCode,
         RefreshToken,
         SubmissionReceipt,
         Identity,
@@ -136,23 +134,31 @@ def delete_user(db, user):
         BBTalk,
     ):
         db.execute(delete(model).where(model.user_id == user.id))
+    normalized_email = normalize_email(getattr(user, 'email', ''))
+    if normalized_email:
+        db.execute(delete(EmailCode).where(EmailCode.email == normalized_email))
     db.execute(delete(Attachment).where(Attachment.owner_id == str(user.id)))
     db.delete(user)
 
 
-def validate_password_strength(password, username=''):
-    if len(password) < 8:
+def validate_password_strength(password, email=''):
+    if not isinstance(password, str) or len(password) < 8:
         fail(400, '密码长度至少需要 8 位')
+    if len(password) > 128:
+        fail(400, '密码长度不能超过 128 位')
     if password.isdecimal():
         fail(400, '密码不能为纯数字，请使用至少 8 位的复杂密码')
     if password.casefold() in WEAK_PASSWORDS:
         fail(400, '密码过于简单，请使用至少 8 位的复杂密码')
-    if username and password.casefold() == username.casefold():
-        fail(400, '密码不能与用户名相同')
+    normalized_email = normalize_email(email)
+    if normalized_email:
+        local = normalized_email.split('@', 1)[0] if '@' in normalized_email else normalized_email
+        if password.casefold() in {normalized_email, local}:
+            fail(400, '密码不能与邮箱相同')
 
 
 def change_password(db, user, password):
-    validate_password_strength(password, user.username)
+    validate_password_strength(password, user.email)
     identity = db.scalar(
         select(Identity)
         .where(Identity.user_id == user.id, Identity.identity_type == 'password')
@@ -162,29 +168,8 @@ def change_password(db, user, password):
         fail(400, '此账号未设置密码身份')
     identity.credential = hash_password(password)
     user.credential_version += 1
-    for model in (PasswordRecovery, DesktopAuthorization, SessionToken):
+    for model in (DesktopAuthorization, SessionToken, EmailCode):
         db.execute(delete(model).where(model.user_id == user.id))
-
-
-def send_recovery_email(email, code):
-    message = EmailMessage()
-    message['Subject'] = 'BBTalk 密码找回'
-    message['From'] = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@example.invalid')
-    message['To'] = email
-    message.set_content(
-        f'请在 App 的“找回密码”中粘贴以下恢复码：\n\n{code}\n\n恢复码 15 分钟内有效，仅可使用一次。请勿转发。'
-    )
-    from core.config import boolean
-
-    constructor = smtplib.SMTP_SSL if boolean('EMAIL_USE_SSL') else smtplib.SMTP
-    with constructor(
-        os.getenv('EMAIL_HOST', ''), int(os.getenv('EMAIL_PORT', '587')), timeout=10
-    ) as server:
-        if boolean('EMAIL_USE_TLS', True) and not boolean('EMAIL_USE_SSL'):
-            server.starttls()
-        if username := os.getenv('EMAIL_HOST_USER'):
-            server.login(username, os.getenv('EMAIL_HOST_PASSWORD', ''))
-        server.send_message(message)
 
 
 def valid_redirect(value):

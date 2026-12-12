@@ -12,9 +12,9 @@ test('browser authorization, screenshots, partial retry, close/restart drafts, I
   const png = await readFile(resolve('../desktop/resources/icon.png'))
   const profile = await mkdtemp(resolve(tmpdir(), 'chewy-reliability-'))
   let application: ElectronApplication | undefined
-  const username = `reliability_${Date.now()}`
+  const email = `reliability_${Date.now()}@example.com`
   const password = 'isolated-desktop-password'
-  const registration = await request.post(server + '/api/v1/bbtalk/auth/register', { data: { username, password } })
+  const registration = await request.post(server + '/api/v1/bbtalk/auth/register', { data: { email, password } })
   expect(registration.status()).toBe(201)
   const owner = await registration.json()
   const launch = async (offline = false) => {
@@ -36,7 +36,7 @@ test('browser authorization, screenshots, partial retry, close/restart drafts, I
     const authorization = await application!.evaluate(() => (globalThis as any).__authorizationUrl)
     await web.goto(authorization)
     await web.getByRole('link', { name: '登录并继续' }).click()
-    await web.getByPlaceholder('请输入用户名').fill(username)
+    await web.getByPlaceholder('请输入邮箱').fill(email)
     await web.getByPlaceholder('请输入密码').fill(password)
     await web.getByRole('button', { name: '登录', exact: true }).click()
     await expect(web.getByRole('button', { name: '确认登录桌面端' })).toBeVisible()
@@ -114,8 +114,8 @@ test('browser authorization, screenshots, partial retry, close/restart drafts, I
       await expect(compose.locator('.session-notice')).toContainText('登录后继续记录')
       await expect(compose.getByPlaceholder('你要BB什么？')).toHaveValue('')
       await application!.evaluate(() => { globalThis.fetch = (globalThis as any).__onlineFetch })
-      const result = await compose.evaluate(async ({ username, password, server }) =>
-        (window as any).desktop.auth.login(username, password, server), { username, password, server })
+      const result = await compose.evaluate(async ({ email, password, server }) =>
+        (window as any).desktop.auth.login(email, password, server), { email, password, server })
       expect(result.ok).toBe(true)
       await compose.evaluate(() => window.dispatchEvent(new Event('focus')))
     }

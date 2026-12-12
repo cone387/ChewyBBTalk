@@ -49,7 +49,7 @@ const desktop = vi.hoisted(() => ({
     show: vi.fn(() => Promise.resolve()),
   },
   auth: {
-    getState: vi.fn(() => Promise.resolve({ status: 'authenticated', username: 'alice' } as AuthState)),
+    getState: vi.fn(() => Promise.resolve({ status: 'authenticated', email: 'alice@example.com', displayName: 'Alice' } as AuthState)),
     restore: vi.fn(() => Promise.resolve(true)),
     onStateChanged: (cb: (state: AuthState) => void) => { state.authListeners.push(cb); return () => { state.authListeners = state.authListeners.filter(fn => fn !== cb); }; },
   },
@@ -83,7 +83,7 @@ beforeEach(async () => {
   state.authListeners = [];
   state.uploadsListeners = [];
   state.beforeCloseListeners = [];
-  desktop.auth.getState.mockImplementation(() => Promise.resolve({ status: 'authenticated', username: 'alice' } as AuthState));
+  desktop.auth.getState.mockImplementation(() => Promise.resolve({ status: 'authenticated', email: 'alice@example.com', displayName: 'Alice' } as AuthState));
   desktop.compose.previewUpload.mockImplementation(() => Promise.resolve(state.previewBytes));
   (window as any).desktop = desktop;
 });
@@ -449,7 +449,7 @@ it('shows an error toast when the draft cannot be saved', async () => {
 });
 
 it('renders session notices for offline and signed-out states with actions', async () => {
-  desktop.auth.getState.mockImplementation(() => Promise.resolve({ status: 'offline', username: 'a' } as AuthState));
+  desktop.auth.getState.mockImplementation(() => Promise.resolve({ status: 'offline', email: 'a@example.com', displayName: 'a' } as AuthState));
   await mount();
   expect(text('.session-notice')).toContain('当前离线，草稿已保留');
   await click(q('.session-notice button')[0]);
@@ -468,9 +468,9 @@ it('shows the expired notice and refreshes the session on auth changes', async (
   await mount();
   expect(text('.session-notice')).toContain('登录已过期');
 
-  desktop.auth.getState.mockImplementation(() => Promise.resolve({ status: 'authenticated', username: 'alice' } as AuthState));
+  desktop.auth.getState.mockImplementation(() => Promise.resolve({ status: 'authenticated', email: 'alice@example.com', displayName: 'Alice' } as AuthState));
   const calls = desktop.compose.submissionSnapshot.mock.calls.length;
-  await act(() => state.authListeners.forEach(cb => cb({ status: 'authenticated', username: 'alice' } as AuthState)));
+  await act(() => state.authListeners.forEach(cb => cb({ status: 'authenticated', email: 'alice@example.com', displayName: 'Alice' } as AuthState)));
   await act(async () => {});
   expect(desktop.compose.submissionSnapshot.mock.calls.length).toBeGreaterThan(calls);
   expect(q('.session-notice')).toHaveLength(0);
