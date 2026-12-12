@@ -90,7 +90,7 @@ class User(Base):
     __table_args__ = (CheckConstraint('credential_version >= 0', name='credential_version'),)
     id: Mapped[int] = mapped_column(ID, primary_key=True)
     username: Mapped[str] = mapped_column(String(150), unique=True)
-    email: Mapped[str] = mapped_column(String(254), default='')
+    email: Mapped[str] = mapped_column(String(254), unique=True)
     display_name: Mapped[str] = mapped_column(String(150), default='')
     avatar: Mapped[str] = mapped_column(String(200), default='')
     bio: Mapped[str] = mapped_column(Text().with_variant(LONGTEXT(), 'mysql'), default='')
@@ -278,6 +278,26 @@ class PasswordRecovery(Base):
     email: Mapped[str] = mapped_column(String(254))
     credential_version: Mapped[int] = mapped_column(Integer)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class EmailCode(Base):
+    __tablename__ = 'cb_email_codes'
+    __table_args__ = (
+        Index('ix_cb_email_codes_lookup', 'email', 'purpose', 'created_at'),
+        Index('ix_cb_email_codes_expires', 'expires_at'),
+    )
+    id: Mapped[int] = mapped_column(ID, primary_key=True)
+    email: Mapped[str] = mapped_column(String(254))
+    purpose: Mapped[str] = mapped_column(String(32))
+    user_id: Mapped[int | None] = mapped_column(
+        ID, ForeignKey('cb_users.id', ondelete='CASCADE'), nullable=True, index=True
+    )
+    code_hash: Mapped[str] = mapped_column(String(64))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=5)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    consumed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
 class RefreshToken(Base):
